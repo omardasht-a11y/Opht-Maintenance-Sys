@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { invoices } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
@@ -24,7 +24,7 @@ export default async function PortalInvoicesPage() {
       totalUsd: invoices.totalUsd,
     })
     .from(invoices)
-    .where(eq(invoices.clientId, user.clientId))
+    .where(and(eq(invoices.clientId, user.clientId), ne(invoices.status, "draft")))
     .orderBy(desc(invoices.createdAt));
 
   return (

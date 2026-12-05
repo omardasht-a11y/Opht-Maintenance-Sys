@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "preinstall": "node -e \"if(!/pnpm/i.test(process.env.npm_execpath||'')&&process.env.OPTRA_ALLOW_NPM!=='1'){console.error('Use pnpm only (pnpm install).');process.exit(1);}\"",
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",

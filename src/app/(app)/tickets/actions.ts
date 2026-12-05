@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
@@ -17,10 +17,11 @@ import {
   workOrderPriorityEnum,
 } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
-import { requireStaffUser } from "@/lib/session";
+import { requirePermission, requireStaffUser } from "@/lib/session";
 import { canTransition, TICKET_STATUS_LABELS } from "@/lib/tickets";
 import { emailClientTicketStatus } from "@/lib/ticket-emails";
 import { nextWorkOrderNumber } from "@/lib/wo-number";
+import { DomainError, isUuid, mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -62,7 +63,7 @@ export async function addTicketComment(
   await recordAudit({
     actor: user,
     action: "create",
-    entity: "ticket_event",
+    entity: "ticket_events",
     entityId: ticket.id,
     newValues: scrub({ eventType: "comment", body: parsed.data.body }),
     ipAddress: await clientIp(),
@@ -122,7 +123,7 @@ export async function changeTicketStatus(
   await recordAudit({
     actor: user,
     action: "status_change",
-    entity: "ticket",
+    entity: "tickets",
     entityId: ticket.id,
     oldValues: { status: ticket.status },
     newValues: { status: to },
@@ -165,7 +166,7 @@ export async function convertTicketToWorkOrder(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const user = await requireStaffUser();
+  const user = await requirePermission("devices:write");
 
   const parsed = convertSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -182,35 +183,71 @@ export async function convertTicketToWorkOrder(
     return { error: "This ticket has already been converted into a work order." };
   }
 
-  const number = await nextWorkOrderNumber();
-  const [wo] = await db
-    .insert(workOrders)
-    .values({
-      number,
-      deviceId: parsed.data.deviceId,
-      ticketId: ticket.id,
-      faultReport: parsed.data.faultReport,
-      priority: parsed.data.priority,
-      status: "open",
-    })
-    .returning({ id: workOrders.id, number: workOrders.number });
+  // Verify the chosen device exists and belongs to the ticket's client.
+  const [device] = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .innerJoin(sites, eq(devices.siteId, sites.id))
+    .where(
+      and(
+        eq(devices.id, parsed.data.deviceId),
+        eq(sites.clientId, ticket.clientId),
+      ),
+    )
+    .limit(1);
+  if (!device) {
+    return { error: "Selected device does not belong to this client." };
+  }
 
-  await db
-    .update(tickets)
-    .set({ workOrderId: wo.id, status: "in_progress", updatedAt: new Date() })
-    .where(eq(tickets.id, ticket.id));
+  let wo: { id: string; number: string };
+  try {
+    wo = await db.transaction(async (tx) => {
+      const number = await nextWorkOrderNumber(tx);
+      const [created] = await tx
+        .insert(workOrders)
+        .values({
+          number,
+          deviceId: parsed.data.deviceId,
+          ticketId: ticket.id,
+          faultReport: parsed.data.faultReport,
+          priority: parsed.data.priority,
+          status: "open",
+        })
+        .returning({ id: workOrders.id, number: workOrders.number });
 
-  await db.insert(ticketEvents).values({
-    ticketId: ticket.id,
-    authorUserId: user.id,
-    eventType: "conversion",
-    body: `Converted into work order ${wo.number}.`,
-  });
+      const claimed = await tx
+        .update(tickets)
+        .set({
+          workOrderId: created.id,
+          status: "in_progress",
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tickets.id, ticket.id), isNull(tickets.workOrderId)))
+        .returning({ id: tickets.id });
+
+      if (claimed.length === 0) {
+        throw new DomainError(
+          "This ticket has already been converted into a work order.",
+        );
+      }
+
+      await tx.insert(ticketEvents).values({
+        ticketId: ticket.id,
+        authorUserId: user.id,
+        eventType: "conversion",
+        body: `Converted into work order ${created.number}.`,
+      });
+
+      return created;
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,
     action: "create",
-    entity: "work_order",
+    entity: "work_orders",
     entityId: wo.id,
     newValues: scrub({ number: wo.number, fromTicket: ticket.number }),
     ipAddress: await clientIp(),
@@ -239,6 +276,7 @@ export async function convertTicketToWorkOrder(
 /** Devices of the ticket's client, for the convert form's device picker. */
 export async function ticketDeviceOptions(clientId: string) {
   await requireStaffUser();
+  if (!isUuid(clientId)) return [];
   return db
     .select({
       id: devices.id,

@@ -58,3 +58,7 @@ export async function pendingOpCount(): Promise<number> {
 export async function rejectedOpCount(): Promise<number> {
   return offlineDb.rejected.count();
 }
+
+export async function clearOfflineData(): Promise<void> {
+  await Promise.all([offlineDb.outbox.clear(), offlineDb.rejected.clear()]);
+}

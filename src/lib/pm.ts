@@ -43,8 +43,8 @@ export const PM_RESULT_LABELS: Record<PmResult, string> = {
 };
 
 export function nextDueDate(from: Date, intervalDays: number): string {
-  const d = new Date(from);
-  d.setDate(d.getDate() + intervalDays);
+  const d = new Date(from.getTime());
+  d.setUTCDate(d.getUTCDate() + intervalDays);
   return d.toISOString().slice(0, 10);
 }
 

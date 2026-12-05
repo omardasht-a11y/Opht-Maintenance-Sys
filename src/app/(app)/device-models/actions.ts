@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { deviceModels, deviceCategoryEnum } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { isUuid, mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 const modelSchema = z.object({
@@ -56,10 +57,11 @@ export async function createDeviceModel(
     revalidatePath("/device-models");
     return { success: `Model "${data.manufacturer} ${data.model}" created.` };
   } catch (error) {
-    if (error instanceof Error && error.message.includes("unique")) {
-      return { error: "This manufacturer + model combination already exists." };
-    }
-    throw error;
+    return {
+      error: mapActionError(error, {
+        unique: "This manufacturer + model combination already exists.",
+      }),
+    };
   }
 }
 
@@ -69,7 +71,9 @@ export async function updateDeviceModel(
 ): Promise<ActionState> {
   const user = await requirePermission("devices:write");
 
-  const id = z.string().uuid().parse(formData.get("id"));
+  const rawId = formData.get("id");
+  if (!isUuid(rawId)) return { error: "Invalid device model ID." };
+  const id = rawId;
   const parsed = modelSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -95,10 +99,11 @@ export async function updateDeviceModel(
       })
       .where(eq(deviceModels.id, id));
   } catch (error) {
-    if (error instanceof Error && error.message.includes("unique")) {
-      return { error: "This manufacturer + model combination already exists." };
-    }
-    throw error;
+    return {
+      error: mapActionError(error, {
+        unique: "This manufacturer + model combination already exists.",
+      }),
+    };
   }
 
   await recordAudit({

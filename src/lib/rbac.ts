@@ -41,14 +41,21 @@ const MATRIX: Record<UserRole, Permission[]> = {
     "billing:read",
     "billing:write",
   ],
-  technician: ["clients:read", "sites:read", "devices:read"],
+  technician: [
+    "clients:read",
+    "clients:write",
+    "sites:read",
+    "sites:write",
+    "devices:read",
+    "devices:write",
+  ],
   // Client portal users: the portal only, always scoped to their own
   // client organization (enforced by clientId filters in every portal query).
   client: ["portal:access"],
 };
 
 export function can(role: UserRole, permission: Permission): boolean {
-  return MATRIX[role].includes(permission);
+  return MATRIX[role]?.includes(permission) ?? false;
 }
 
 export function assertCan(role: UserRole, permission: Permission): void {

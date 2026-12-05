@@ -22,6 +22,7 @@ import {
   users,
 } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
+import { isUuid, safeDispositionFilename } from "@/lib/db-errors";
 
 export const runtime = "nodejs";
 
@@ -87,6 +88,7 @@ export async function GET(
   }
 
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [record] = await db
     .select({
@@ -254,7 +256,8 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="calibration-${record.record.performedAt}-${record.serialNumber}.pdf"`,
+      "Content-Disposition": `inline; filename="${safeDispositionFilename(`calibration-${record.record.performedAt}-${record.serialNumber}`)}.pdf"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

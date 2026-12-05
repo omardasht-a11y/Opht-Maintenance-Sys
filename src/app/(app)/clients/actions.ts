@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { clients } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 const clientSchema = z.object({
@@ -74,7 +75,9 @@ export async function updateClient(
 ): Promise<ActionState> {
   const user = await requirePermission("clients:write");
 
-  const id = z.string().uuid().parse(formData.get("id"));
+  const rawId = formData.get("id");
+  if (!isUuid(rawId)) return { error: "Invalid client ID." };
+  const id = rawId;
   const parsed = clientSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };

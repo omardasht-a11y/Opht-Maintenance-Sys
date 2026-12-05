@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -15,7 +15,13 @@ import {
 import { recordAudit } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
 import { nextInvoiceNumber } from "@/lib/wo-number";
-import { billableData } from "@/lib/billing";
+import { billableData, computeInvoiceTotals } from "@/lib/billing";
+import {
+  DomainError,
+  isUuid,
+  mapActionError,
+  optionalIsoDateSchema,
+} from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -26,22 +32,25 @@ async function clientIp(): Promise<string | null> {
 
 const issueSchema = z.object({
   clientId: z.string().uuid(),
-  dueDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .or(z.literal("")),
+  dueDate: optionalIsoDateSchema,
   notes: z.string().trim().max(2000).optional(),
 });
 
-const cents = (n: number) => Math.round(n * 100);
+const toCents = (n: number) => Math.round(n * 100);
+
+function parseOptionalNumber(raw: FormDataEntryValue | null, fallback: number): number {
+  if (raw === null) return fallback;
+  const trimmed = String(raw).trim();
+  if (trimmed === "") return fallback;
+  return Number(trimmed);
+}
 
 /**
  * Issue an invoice from the builder's selections. Amounts for contract fees
  * come from the server's own billing engine; labor hours and rates are the
- * manager's editable values from the form. The whole thing runs in one
- * transaction: if any work order was claimed by a concurrent invoice, the
- * issue aborts and nothing is written.
+ * manager's editable values from the form. Runs in one atomic transaction:
+ * if any work order or contract fee period was claimed concurrently, the
+ * transaction rolls back (including the invoice number counter).
  */
 export async function issueInvoice(
   _prev: ActionState,
@@ -68,7 +77,7 @@ export async function issueInvoice(
     description: string;
     quantity: number;
     unitPriceUsd: number;
-    amountUsd: number;
+    amountCents: number;
     workOrderId?: string;
     deviceId?: string;
     periodStart?: string;
@@ -83,15 +92,12 @@ export async function issueInvoice(
     if (!key.startsWith("wo_") || value !== "on") continue;
     const woId = key.slice(3);
     const wo = woById.get(woId);
-    if (!wo) continue; // not billable anymore; ignore silently
+    if (!wo) continue;
 
-    const hours = Number(formData.get(`hours_${woId}`) ?? wo.laborHours);
-    const rate = Number(
-      formData.get(`rate_${woId}`) ??
-        wo.contractLaborRateUsd ??
-        data.defaultLaborRateUsd ??
-        0,
-    );
+    const hours = parseOptionalNumber(formData.get(`hours_${woId}`), wo.laborHours);
+    const defaultRate = Number(wo.contractLaborRateUsd ?? data.defaultLaborRateUsd ?? 0);
+    const rate = parseOptionalNumber(formData.get(`rate_${woId}`), defaultRate);
+
     if (!Number.isFinite(hours) || hours < 0 || hours > 10_000) {
       return { error: `Invalid hours for work order ${wo.number}.` };
     }
@@ -100,13 +106,14 @@ export async function issueInvoice(
     }
 
     if (hours > 0) {
-      const amount = cents(hours * rate) / 100;
+      const roundedHours = Math.round(hours * 100) / 100;
+      const roundedRate = Math.round(rate * 100) / 100;
       lines.push({
         kind: "labor",
         description: `Labor — ${wo.number} ${wo.deviceLabel}`,
-        quantity: Math.round(hours * 100) / 100,
-        unitPriceUsd: Math.round(rate * 100) / 100,
-        amountUsd: amount,
+        quantity: roundedHours,
+        unitPriceUsd: roundedRate,
+        amountCents: toCents(roundedHours * roundedRate),
         workOrderId: wo.id,
       });
     }
@@ -116,7 +123,7 @@ export async function issueInvoice(
         description: `Parts — ${wo.number} ${wo.deviceLabel}`,
         quantity: 1,
         unitPriceUsd: wo.partsUsd,
-        amountUsd: wo.partsUsd,
+        amountCents: toCents(wo.partsUsd),
         workOrderId: wo.id,
       });
     }
@@ -127,12 +134,13 @@ export async function issueInvoice(
     if (!key.startsWith("fee_") || value !== "on") continue;
     const fee = feeByKey.get(key.slice(4));
     if (!fee) continue;
+    const feeAmount = Number(fee.periodicFeeUsd);
     lines.push({
       kind: "contract_fee",
       description: `Maintenance ${fee.periodStart} → ${fee.periodEnd} — ${fee.contractNumber} ${fee.deviceLabel}`,
       quantity: 1,
-      unitPriceUsd: Number(fee.periodicFeeUsd),
-      amountUsd: Number(fee.periodicFeeUsd),
+      unitPriceUsd: feeAmount,
+      amountCents: toCents(feeAmount),
       deviceId: fee.deviceId,
       periodStart: fee.periodStart,
       periodEnd: fee.periodEnd,
@@ -159,12 +167,14 @@ export async function issueInvoice(
     ) {
       return { error: `Invalid quantity or price for custom line "${description}".` };
     }
+    const roundedQty = Math.round(quantity * 100) / 100;
+    const roundedPrice = Math.round(price * 100) / 100;
     lines.push({
       kind: "custom",
       description: description.slice(0, 500),
-      quantity: Math.round(quantity * 100) / 100,
-      unitPriceUsd: Math.round(price * 100) / 100,
-      amountUsd: cents(quantity * price) / 100,
+      quantity: roundedQty,
+      unitPriceUsd: roundedPrice,
+      amountCents: toCents(roundedQty * roundedPrice),
     });
   }
 
@@ -179,120 +189,181 @@ export async function issueInvoice(
     .limit(1);
   const taxRatePercent = Number(settingsRow?.taxRatePercent ?? "0");
 
-  const subtotal = lines.reduce((sum, l) => sum + cents(l.amountUsd), 0) / 100;
-  const tax = (cents(subtotal) * taxRatePercent) / 100 / 100;
-  const total = (cents(subtotal) + cents(tax)) / 100;
+  const totals = computeInvoiceTotals(
+    lines.map((l) => l.amountCents),
+    taxRatePercent,
+  );
 
   const today = new Date().toISOString().slice(0, 10);
-  const number = await nextInvoiceNumber();
 
-  const billedWoIds = lines
-    .filter((l) => l.workOrderId)
-    .map((l) => l.workOrderId as string);
+  // Deduplicate work order IDs: a single work order can produce both a labor
+  // line and a parts line, but is only updated once in work_orders.
+  const billedWoIds = [
+    ...new Set(
+      lines
+        .filter((l) => l.workOrderId)
+        .map((l) => l.workOrderId as string),
+    ),
+  ];
 
-  const invoiceId = await db.transaction(async (tx) => {
-    const [created] = await tx
-      .insert(invoices)
-      .values({
-        number,
-        clientId,
-        contractId: lines.find((l) => l.contractId)?.contractId ?? null,
-        status: "issued",
-        issueDate: today,
-        dueDate: dueDate || null,
-        subtotalUsd: subtotal.toFixed(2),
-        taxRatePercent: taxRatePercent.toFixed(2),
-        taxUsd: tax.toFixed(2),
-        totalUsd: total.toFixed(2),
-        notes: notes || null,
-        issuedAt: new Date(),
-        createdBy: user.id,
-      })
-      .returning({ id: invoices.id });
+  const feeLines = lines.filter(
+    (l) => l.kind === "contract_fee" && l.deviceId && l.periodStart && l.periodEnd,
+  );
 
-    await tx.insert(invoiceLines).values(
-      lines.map((l, i) => ({
-        invoiceId: created.id,
-        kind: l.kind,
-        description: l.description,
-        quantity: l.quantity.toFixed(2),
-        unitPriceUsd: l.unitPriceUsd.toFixed(2),
-        amountUsd: l.amountUsd.toFixed(2),
-        workOrderId: l.workOrderId ?? null,
-        deviceId: l.deviceId ?? null,
-        periodStart: l.periodStart ?? null,
-        periodEnd: l.periodEnd ?? null,
-        position: i,
-      })),
-    );
+  let issuedResult: { invoiceId: string; number: string };
+  try {
+    issuedResult = await db.transaction(async (tx) => {
+      // Guard against concurrent double-billing of contract fee periods.
+      // Serialize per client using a transaction-scoped advisory lock.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${clientId}))`);
 
-    // Claim the work orders atomically: only rows still without an invoice
-    // are updated. If another invoice claimed one first, roll everything back.
-    // Closed work orders move to the terminal "invoiced" status; resolved
-    // ones keep their status but are marked with the invoice.
-    if (billedWoIds.length > 0) {
-      const claimed = await tx
-        .update(workOrders)
-        .set({
-          invoiceId: created.id,
-          status: sql`case when ${workOrders.status} = 'closed' then 'invoiced' else ${workOrders.status} end`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            inArray(workOrders.id, billedWoIds),
-            isNull(workOrders.invoiceId),
+      if (feeLines.length > 0) {
+        const existingFees = await tx
+          .select({
+            deviceId: invoiceLines.deviceId,
+            periodStart: invoiceLines.periodStart,
+            periodEnd: invoiceLines.periodEnd,
+          })
+          .from(invoiceLines)
+          .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))
+          .where(
+            and(
+              eq(invoiceLines.kind, "contract_fee"),
+              ne(invoices.status, "void"),
+              inArray(
+                invoiceLines.deviceId,
+                feeLines.map((l) => l.deviceId as string),
+              ),
+            ),
+          );
+        const existingSet = new Set(
+          existingFees.map(
+            (e) => `${e.deviceId}:${e.periodStart}:${e.periodEnd}`,
           ),
-        )
-        .returning({ id: workOrders.id });
-      if (claimed.length !== billedWoIds.length) {
-        throw new Error(
-          "A work order was billed by another invoice at the same time. Nothing was saved; please review and try again.",
         );
+        for (const fl of feeLines) {
+          if (existingSet.has(`${fl.deviceId}:${fl.periodStart}:${fl.periodEnd}`)) {
+            throw new DomainError(
+              "A contract fee period was billed by another invoice at the same time. Nothing was saved; please review and try again.",
+            );
+          }
+        }
       }
-    }
 
-    return created.id;
-  });
+      const number = await nextInvoiceNumber(tx);
+
+      const [created] = await tx
+        .insert(invoices)
+        .values({
+          number,
+          clientId,
+          contractId: lines.find((l) => l.contractId)?.contractId ?? null,
+          status: "issued",
+          issueDate: today,
+          dueDate: dueDate || null,
+          subtotalUsd: totals.subtotalUsd,
+          taxRatePercent: taxRatePercent.toFixed(2),
+          taxUsd: totals.taxUsd,
+          totalUsd: totals.totalUsd,
+          notes: notes || null,
+          issuedAt: new Date(),
+          createdBy: user.id,
+        })
+        .returning({ id: invoices.id });
+
+      await tx.insert(invoiceLines).values(
+        lines.map((l, i) => ({
+          invoiceId: created.id,
+          kind: l.kind,
+          description: l.description,
+          quantity: l.quantity.toFixed(2),
+          unitPriceUsd: l.unitPriceUsd.toFixed(2),
+          amountUsd: (l.amountCents / 100).toFixed(2),
+          workOrderId: l.workOrderId ?? null,
+          deviceId: l.deviceId ?? null,
+          periodStart: l.periodStart ?? null,
+          periodEnd: l.periodEnd ?? null,
+          position: i,
+        })),
+      );
+
+      // Claim the work orders atomically: only rows still without an invoice
+      // are updated. If another invoice claimed one first, roll everything back.
+      if (billedWoIds.length > 0) {
+        const claimed = await tx
+          .update(workOrders)
+          .set({
+            invoiceId: created.id,
+            status: sql`case when ${workOrders.status} = 'closed' then 'invoiced' else ${workOrders.status} end`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              inArray(workOrders.id, billedWoIds),
+              isNull(workOrders.invoiceId),
+            ),
+          )
+          .returning({ id: workOrders.id });
+        if (claimed.length !== billedWoIds.length) {
+          throw new DomainError(
+            "A work order was billed by another invoice at the same time. Nothing was saved; please review and try again.",
+          );
+        }
+      }
+
+      return { invoiceId: created.id, number };
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,
     action: "issue",
     entity: "invoices",
-    entityId: invoiceId,
-    newValues: { number, clientId, subtotal, taxRatePercent, total, lines: lines.length },
+    entityId: issuedResult.invoiceId,
+    newValues: {
+      number: issuedResult.number,
+      clientId,
+      subtotalUsd: totals.subtotalUsd,
+      taxRatePercent,
+      totalUsd: totals.totalUsd,
+      lines: lines.length,
+    },
     ipAddress: await clientIp(),
   });
 
   revalidatePath("/invoices");
   revalidatePath("/work-orders");
-  redirect(`/invoices/${invoiceId}`);
+  redirect(`/invoices/${issuedResult.invoiceId}`);
 }
 
 export async function markInvoicePaid(id: string): Promise<ActionState> {
   const user = await requirePermission("billing:write");
+  if (!isUuid(id)) return { error: "Invalid invoice ID." };
 
-  const [before] = await db
-    .select()
-    .from(invoices)
-    .where(eq(invoices.id, id))
-    .limit(1);
-  if (!before) return { error: "Invoice not found." };
-  if (before.status !== "issued") {
-    return { error: "Only issued invoices can be marked as paid." };
-  }
-
-  await db
+  const updated = await db
     .update(invoices)
     .set({ status: "paid", paidAt: new Date(), updatedAt: new Date() })
-    .where(eq(invoices.id, id));
+    .where(and(eq(invoices.id, id), eq(invoices.status, "issued")))
+    .returning({ id: invoices.id });
+
+  if (updated.length === 0) {
+    const [existing] = await db
+      .select({ status: invoices.status })
+      .from(invoices)
+      .where(eq(invoices.id, id))
+      .limit(1);
+    if (!existing) return { error: "Invoice not found." };
+    return { error: "Only issued invoices can be marked as paid." };
+  }
 
   await recordAudit({
     actor: user,
     action: "mark_paid",
     entity: "invoices",
     entityId: id,
-    oldValues: { status: before.status },
+    oldValues: { status: "issued" },
     newValues: { status: "paid" },
     ipAddress: await clientIp(),
   });
@@ -309,6 +380,7 @@ export async function markInvoicePaid(id: string): Promise<ActionState> {
  */
 export async function voidInvoice(id: string): Promise<ActionState> {
   const user = await requirePermission("billing:write");
+  if (!isUuid(id)) return { error: "Invalid invoice ID." };
 
   const [before] = await db
     .select()
@@ -323,20 +395,35 @@ export async function voidInvoice(id: string): Promise<ActionState> {
     return { error: "A paid invoice cannot be voided. Issue a credit note instead." };
   }
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(invoices)
-      .set({ status: "void", voidedAt: new Date(), updatedAt: new Date() })
-      .where(eq(invoices.id, id));
-    await tx
-      .update(workOrders)
-      .set({
-        invoiceId: null,
-        status: sql`case when ${workOrders.status} = 'invoiced' then 'closed' else ${workOrders.status} end`,
-        updatedAt: new Date(),
-      })
-      .where(eq(workOrders.invoiceId, id));
-  });
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(invoices)
+        .set({ status: "void", voidedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(invoices.id, id),
+            ne(invoices.status, "void"),
+            ne(invoices.status, "paid"),
+          ),
+        )
+        .returning({ id: invoices.id });
+      if (updated.length === 0) {
+        throw new DomainError("Invoice status changed concurrently. Please refresh.");
+      }
+
+      await tx
+        .update(workOrders)
+        .set({
+          invoiceId: null,
+          status: sql`case when ${workOrders.status} = 'invoiced' then 'closed' else ${workOrders.status} end`,
+          updatedAt: new Date(),
+        })
+        .where(eq(workOrders.invoiceId, id));
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,

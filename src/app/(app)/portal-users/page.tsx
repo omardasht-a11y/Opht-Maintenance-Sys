@@ -19,7 +19,7 @@ export default async function PortalUsersPage() {
       clientName: clients.name,
     })
     .from(users)
-    .innerJoin(clients, eq(users.clientId, clients.id))
+    .leftJoin(clients, eq(users.clientId, clients.id))
     .where(eq(users.role, "client"))
     .orderBy(desc(users.createdAt));
 

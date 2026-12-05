@@ -5,28 +5,41 @@ import { authConfig } from "@/auth.config";
 // lives in auth.ts, used only by route handlers and server actions).
 const { auth } = NextAuth(authConfig);
 
+const PUBLIC_PATHS = ["/login", "/register", "/offline"];
+const PUBLIC_API_PREFIXES = ["/api/auth", "/api/cron/", "/api/health"];
+
 export default auth((req) => {
   const { nextUrl } = req;
+  const { pathname } = nextUrl;
   const isLoggedIn = !!req.auth;
 
-  const isLoginPage = nextUrl.pathname.startsWith("/login");
-  const isRegisterPage = nextUrl.pathname.startsWith("/register");
-  const isApiAuthRoute = nextUrl.pathname.startsWith("/api/auth");
+  if (PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return;
+  }
 
-  if (isApiAuthRoute) return; // let NextAuth handle its own routes
+  const isPublicPage = PUBLIC_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
 
-  if (isLoginPage || isRegisterPage) {
-    if (isLoggedIn && isLoginPage) {
-      return Response.redirect(new URL("/", nextUrl));
+  if (isPublicPage) {
+    if (isLoggedIn && pathname.startsWith("/login")) {
+      const role = req.auth?.user?.role;
+      const dest = role === "client" ? "/portal" : "/";
+      return Response.redirect(new URL(dest, nextUrl));
     }
     return;
   }
 
   if (!isLoggedIn) {
+    if (pathname.startsWith("/api/")) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
     return Response.redirect(new URL("/login", nextUrl));
   }
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)",
+  ],
 };

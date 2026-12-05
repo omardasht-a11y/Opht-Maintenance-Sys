@@ -15,6 +15,9 @@ export async function POST(request: Request) {
   if (!session?.user?.id) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }
+  if (session.user.role === "client") {
+    return Response.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   let body: unknown;
   try {

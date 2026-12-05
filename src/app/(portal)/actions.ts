@@ -23,12 +23,14 @@ import {
 import { nextTicketNumber } from "@/lib/wo-number";
 import {
   buildObjectKey,
+  headObject,
   isAllowedPhotoType,
   MAX_PHOTOS_PER_TICKET,
   MAX_UPLOAD_BYTES,
-  objectExists,
   presignUpload,
+  storageConfigured,
 } from "@/lib/storage";
+import { mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -55,7 +57,11 @@ export async function requestPhotoUpload(
   contentType: string,
   sizeBytes: number,
 ): Promise<{ objectKey: string; uploadUrl: string } | { error: string }> {
-  await requirePortalUser();
+  const user = await requirePortalUser();
+
+  if (!storageConfigured()) {
+    return { error: "Photo uploads are not configured on this server." };
+  }
 
   const parsed = uploadRequestSchema.safeParse({
     fileName,
@@ -73,8 +79,12 @@ export async function requestPhotoUpload(
     return { error: "Only JPEG, PNG, WebP or HEIC photos are allowed." };
   }
 
-  const objectKey = buildObjectKey("tickets", parsed.data.fileName);
-  const uploadUrl = await presignUpload(objectKey, parsed.data.contentType);
+  const objectKey = buildObjectKey(`tickets/${user.clientId}`, parsed.data.fileName);
+  const uploadUrl = await presignUpload(
+    objectKey,
+    parsed.data.contentType,
+    parsed.data.sizeBytes,
+  );
   return { objectKey, uploadUrl };
 }
 
@@ -112,34 +122,51 @@ function parsePhotos(raw: FormDataEntryValue | null): PhotoMeta[] | null {
 
 async function verifyAndRecordPhotos(
   ticketId: string,
+  clientId: string,
   uploadedBy: string,
   photos: PhotoMeta[],
 ): Promise<string | null> {
+  if (photos.length === 0) return null;
+  if (!storageConfigured()) {
+    return "Photo uploads are not configured on this server.";
+  }
   if (photos.length > MAX_PHOTOS_PER_TICKET) {
     return `A ticket can carry at most ${MAX_PHOTOS_PER_TICKET} photos.`;
   }
+  const expectedPrefix = `tickets/${clientId}/`;
   for (const photo of photos) {
-    if (photo.sizeBytes > MAX_UPLOAD_BYTES) {
-      return `"${photo.fileName}" is larger than ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB.`;
-    }
-    if (!isAllowedPhotoType(photo.contentType)) {
-      return `"${photo.fileName}" is not an allowed image type.`;
-    }
-    // Only keys this server generated (folder prefix + UUID) are accepted,
-    // and the object must actually exist in the private bucket.
-    if (!photo.objectKey.startsWith("tickets/")) {
+    // Only keys generated for THIS client organization are accepted.
+    if (!photo.objectKey.startsWith(expectedPrefix) || photo.objectKey.includes("..")) {
       return "Invalid upload reference.";
     }
-    if (!(await objectExists(photo.objectKey))) {
+    const [alreadyUsed] = await db
+      .select({ id: attachments.id })
+      .from(attachments)
+      .where(eq(attachments.objectKey, photo.objectKey))
+      .limit(1);
+    if (alreadyUsed) {
+      return "Upload reference was already attached to another record.";
+    }
+
+    const head = await headObject(photo.objectKey);
+    if (!head.exists) {
       return `"${photo.fileName}" did not reach storage. Please try again.`;
     }
+    if (head.contentLength <= 0 || head.contentLength > MAX_UPLOAD_BYTES) {
+      return `"${photo.fileName}" is larger than ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB.`;
+    }
+    const verifiedType = head.contentType?.split(";")[0]?.trim() ?? "";
+    if (!isAllowedPhotoType(verifiedType)) {
+      return `"${photo.fileName}" is not an allowed image type.`;
+    }
+
     await db.insert(attachments).values({
       kind: "ticket",
       entityId: ticketId,
-      fileName: photo.fileName,
+      fileName: photo.fileName.slice(0, 255),
       objectKey: photo.objectKey,
-      contentType: photo.contentType,
-      sizeBytes: photo.sizeBytes,
+      contentType: verifiedType,
+      sizeBytes: head.contentLength,
       uploadedBy,
     });
   }
@@ -188,29 +215,43 @@ export async function createPortalTicket(
     deviceId = device.id;
   }
 
-  const number = await nextTicketNumber();
-  const [ticket] = await db
-    .insert(tickets)
-    .values({
-      number,
-      clientId: user.clientId,
-      clientUserId: user.id,
-      deviceId,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      priority: parsed.data.priority,
-      status: "open",
-    })
-    .returning({ id: tickets.id, number: tickets.number });
+  let ticket: { id: string; number: string };
+  try {
+    ticket = await db.transaction(async (tx) => {
+      const number = await nextTicketNumber(tx);
+      const [created] = await tx
+        .insert(tickets)
+        .values({
+          number,
+          clientId: user.clientId,
+          clientUserId: user.id,
+          deviceId,
+          title: parsed.data.title,
+          description: parsed.data.description,
+          priority: parsed.data.priority,
+          status: "open",
+        })
+        .returning({ id: tickets.id, number: tickets.number });
 
-  await db.insert(ticketEvents).values({
-    ticketId: ticket.id,
-    authorUserId: user.id,
-    eventType: "created",
-    body: "Ticket submitted through the client portal.",
-  });
+      await tx.insert(ticketEvents).values({
+        ticketId: created.id,
+        authorUserId: user.id,
+        eventType: "created",
+        body: "Ticket submitted through the client portal.",
+      });
 
-  const photoError = await verifyAndRecordPhotos(ticket.id, user.id, photos);
+      return created;
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
+
+  const photoError = await verifyAndRecordPhotos(
+    ticket.id,
+    user.clientId,
+    user.id,
+    photos,
+  );
   if (photoError) {
     // The ticket exists; surface the photo problem but keep the ticket.
     await db.insert(ticketEvents).values({

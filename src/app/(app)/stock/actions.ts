@@ -9,6 +9,7 @@ import { parts, stockLocations } from "@/db/schema";
 import { recordAudit } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
 import { recordStockMovement } from "@/lib/stock";
+import { mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -32,12 +33,12 @@ const movementSchema = z
     note: z.string().trim().max(2000).optional(),
   })
   .refine(
-    (d) => d.type !== "adjustment" || d.quantity !== 0,
-    { message: "Adjustment quantity cannot be zero.", path: ["quantity"] },
+    (d) => d.quantity !== 0,
+    { message: "Quantity cannot be zero.", path: ["quantity"] },
   )
   .refine(
-    (d) => d.type !== "adjustment" || d.quantity > 0 || d.quantity < 0,
-    { message: "Invalid quantity.", path: ["quantity"] },
+    (d) => d.type === "adjustment" || d.quantity > 0,
+    { message: "Quantity must be positive for receipts and consumptions.", path: ["quantity"] },
   );
 
 export async function recordMovement(
@@ -100,10 +101,9 @@ export async function recordMovement(
     });
   } catch (error) {
     return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "The movement could not be recorded.",
+      error: mapActionError(error, {
+        fallback: "The movement could not be recorded.",
+      }),
     };
   }
 

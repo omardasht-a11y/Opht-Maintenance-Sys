@@ -1,15 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The replay module pulls in the real database client and the real server
-// actions; both are replaced here so the idempotency logic itself is under
-// test, without a database.
+const insertReturning = vi.fn();
+const updateWhere = vi.fn().mockResolvedValue([]);
+const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+const deleteWhere = vi.fn().mockResolvedValue([]);
+const selectLimit = vi.fn().mockResolvedValue([]);
+
 vi.mock("@/db", () => ({
   db: {
-    select: vi.fn().mockReturnThis(),
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue([]),
-    insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue([]) }),
+    select: vi.fn(() => ({
+      from: () => ({
+        where: () => ({
+          limit: selectLimit,
+        }),
+      }),
+    })),
+    insert: vi.fn(() => ({
+      values: () => ({
+        onConflictDoNothing: () => ({
+          returning: insertReturning,
+        }),
+      }),
+    })),
+    update: vi.fn(() => ({
+      set: updateSet,
+    })),
+    delete: vi.fn(() => ({
+      where: deleteWhere,
+    })),
   },
 }));
 
@@ -21,18 +39,22 @@ vi.mock("@/app/(app)/work-orders/actions", () => ({
   submitPmChecklist: vi.fn().mockResolvedValue({ success: "Checklist recorded." }),
 }));
 
-import { replayOps } from "@/lib/offline/sync-server";
+import { replayOps, toFormData } from "@/lib/offline/sync-server";
 import {
   addWorkOrderNote,
   changeWorkOrderStatus,
 } from "@/app/(app)/work-orders/actions";
-import { db } from "@/db";
 import type { SyncOp } from "@/lib/offline/ops";
 
 const actor = "33333333-3333-4333-8333-333333333333";
+const workOrderId = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  insertReturning.mockResolvedValue([{ clientOpId: "claimed" }]);
+  selectLimit.mockResolvedValue([]);
+  updateWhere.mockResolvedValue([]);
+  deleteWhere.mockResolvedValue([]);
 });
 
 function op(
@@ -47,42 +69,44 @@ function op(
   };
 }
 
-const workOrderId = "22222222-2222-4222-8222-222222222222";
+describe("toFormData", () => {
+  it("maps workOrderId to id for work-order server actions", () => {
+    const fd = toFormData({ workOrderId, note: "checked optics" });
+    expect(fd.get("id")).toBe(workOrderId);
+    expect(fd.get("workOrderId")).toBeNull();
+    expect(fd.get("note")).toBe("checked optics");
+  });
+});
 
 describe("replayOps", () => {
-  it("applies ops through the regular server actions, in order", async () => {
+  it("applies ops through the regular server actions, in order, with id mapped", async () => {
     const ops = [
       op("wo_status", { workOrderId, status: "in_progress" }),
       op("wo_note", { workOrderId, note: "arrived" }),
     ];
 
-    const { results } = await replayOps(ops, actor);
+    const { results, failedAt } = await replayOps(ops, actor);
 
+    expect(failedAt).toBeNull();
     expect(results).toHaveLength(2);
     expect(results.every((r) => r.status === "applied")).toBe(true);
-    expect(changeWorkOrderStatus).toHaveBeenCalled();
-    expect(addWorkOrderNote).toHaveBeenCalled();
+    expect(changeWorkOrderStatus).toHaveBeenCalledTimes(1);
+    const [, statusFd] = vi.mocked(changeWorkOrderStatus).mock.calls[0];
+    expect(statusFd.get("id")).toBe(workOrderId);
+    expect(addWorkOrderNote).toHaveBeenCalledTimes(1);
   });
 
   it("returns duplicate for an op id already recorded, without re-applying", async () => {
     const alreadyApplied = op("wo_note", { workOrderId, note: "x" });
-    (db.select as ReturnType<typeof vi.fn>)
-      .mockReturnThis()
-      .mockReturnValueOnce({
-        from: () => ({
-          where: () => ({
-            limit: () =>
-              Promise.resolve([
-                {
-                  clientOpId: alreadyApplied.clientOpId,
-                  opType: "wo_note",
-                  result: "applied",
-                  error: null,
-                },
-              ]),
-          }),
-        }),
-      });
+    insertReturning.mockResolvedValueOnce([]);
+    selectLimit.mockResolvedValueOnce([
+      {
+        clientOpId: alreadyApplied.clientOpId,
+        opType: "wo_note",
+        result: "applied",
+        error: null,
+      },
+    ]);
 
     const { results } = await replayOps([alreadyApplied], actor);
 
@@ -99,23 +123,15 @@ describe("replayOps", () => {
       quantity: 99,
       unitCost: 1,
     });
-    (db.select as ReturnType<typeof vi.fn>)
-      .mockReturnThis()
-      .mockReturnValueOnce({
-        from: () => ({
-          where: () => ({
-            limit: () =>
-              Promise.resolve([
-                {
-                  clientOpId: previouslyRejected.clientOpId,
-                  opType: "wo_part",
-                  result: "rejected",
-                  error: "Not enough stock",
-                },
-              ]),
-          }),
-        }),
-      });
+    insertReturning.mockResolvedValueOnce([]);
+    selectLimit.mockResolvedValueOnce([
+      {
+        clientOpId: previouslyRejected.clientOpId,
+        opType: "wo_part",
+        result: "rejected",
+        error: "Not enough stock",
+      },
+    ]);
 
     const { results } = await replayOps([previouslyRejected], actor);
 
@@ -132,10 +148,6 @@ describe("replayOps", () => {
     vi.mocked(changeWorkOrderStatus).mockResolvedValueOnce({
       error: "Cannot move from closed to open.",
     });
-    const insertValues = vi.fn().mockResolvedValue([]);
-    (db.insert as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      values: insertValues,
-    });
 
     const { results } = await replayOps(
       [op("wo_status", { workOrderId, status: "open" })],
@@ -144,9 +156,37 @@ describe("replayOps", () => {
 
     expect(results[0].status).toBe("rejected");
     expect(results[0].error).toBe("Cannot move from closed to open.");
-    expect(insertValues).toHaveBeenCalledWith(
+    expect(updateSet).toHaveBeenCalledWith(
       expect.objectContaining({ result: "rejected" }),
     );
+  });
+
+  it("records Forbidden errors as terminal rejections instead of infinite retries", async () => {
+    vi.mocked(changeWorkOrderStatus).mockRejectedValueOnce(
+      new Error('Forbidden: role "client" lacks permission "devices:write"'),
+    );
+
+    const { results, failedAt } = await replayOps(
+      [op("wo_status", { workOrderId, status: "in_progress" })],
+      actor,
+    );
+
+    expect(failedAt).toBeNull();
+    expect(results[0].status).toBe("rejected");
+    expect(results[0].error).toContain("Forbidden");
+  });
+
+  it("releases pending claim and stops batch on unexpected transient failure", async () => {
+    vi.mocked(changeWorkOrderStatus).mockRejectedValueOnce(
+      new Error("connection reset"),
+    );
+    const first = op("wo_status", { workOrderId, status: "in_progress" });
+
+    const { results, failedAt } = await replayOps([first], actor);
+
+    expect(results).toHaveLength(0);
+    expect(failedAt).toBe(first.clientOpId);
+    expect(deleteWhere).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an op whose payload fails validation without calling any action", async () => {

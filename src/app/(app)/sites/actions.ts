@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { sites } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { isUuid, mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 const siteSchema = z.object({
@@ -35,23 +36,31 @@ export async function createSite(
   }
   const data = parsed.data;
 
-  const [created] = await db
-    .insert(sites)
-    .values({
-      clientId: data.clientId,
-      name: data.name,
-      address: data.address || null,
-      city: data.city || null,
-      country: data.country || null,
-      phone: data.phone || null,
-    })
-    .returning({ id: sites.id });
+  let createdId: string;
+  try {
+    const [created] = await db
+      .insert(sites)
+      .values({
+        clientId: data.clientId,
+        name: data.name,
+        address: data.address || null,
+        city: data.city || null,
+        country: data.country || null,
+        phone: data.phone || null,
+      })
+      .returning({ id: sites.id });
+    createdId = created.id;
+  } catch (error) {
+    return {
+      error: mapActionError(error, { foreignKey: "Selected client does not exist." }),
+    };
+  }
 
   await recordAudit({
     actor: user,
     action: "create",
     entity: "sites",
-    entityId: created.id,
+    entityId: createdId,
     newValues: scrub(data),
     ipAddress: await clientIp(),
   });
@@ -66,7 +75,9 @@ export async function updateSite(
 ): Promise<ActionState> {
   const user = await requirePermission("sites:write");
 
-  const id = z.string().uuid().parse(formData.get("id"));
+  const rawId = formData.get("id");
+  if (!isUuid(rawId)) return { error: "Invalid site ID." };
+  const id = rawId;
   const parsed = siteSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -80,18 +91,24 @@ export async function updateSite(
     .limit(1);
   if (!before) return { error: "Site not found." };
 
-  await db
-    .update(sites)
-    .set({
-      clientId: data.clientId,
-      name: data.name,
-      address: data.address || null,
-      city: data.city || null,
-      country: data.country || null,
-      phone: data.phone || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(sites.id, id));
+  try {
+    await db
+      .update(sites)
+      .set({
+        clientId: data.clientId,
+        name: data.name,
+        address: data.address || null,
+        city: data.city || null,
+        country: data.country || null,
+        phone: data.phone || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(sites.id, id));
+  } catch (error) {
+    return {
+      error: mapActionError(error, { foreignKey: "Selected client does not exist." }),
+    };
+  }
 
   await recordAudit({
     actor: user,

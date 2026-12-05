@@ -23,6 +23,7 @@ import {
   workOrders,
 } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
+import { isUuid, safeDispositionFilename } from "@/lib/db-errors";
 import {
   WORK_ORDER_PRIORITY_LABELS,
   WORK_ORDER_STATUS_LABELS,
@@ -90,6 +91,7 @@ export async function GET(
   }
 
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [wo] = await db
     .select({
@@ -283,7 +285,8 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${wo.wo.number}-service-report.pdf"`,
+      "Content-Disposition": `inline; filename="${safeDispositionFilename(wo.wo.number)}-service-report.pdf"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

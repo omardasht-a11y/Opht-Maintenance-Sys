@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
@@ -17,6 +17,7 @@ import { recordAudit } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
 import { nextWorkOrderNumber } from "@/lib/wo-number";
 import { todayIso } from "@/lib/pm";
+import { DomainError, mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -77,31 +78,50 @@ export async function generatePmWorkOrder(
     return { error: "This occurrence is not due yet." };
   }
 
-  const number = await nextWorkOrderNumber();
-  const [created] = await db
-    .insert(workOrders)
-    .values({
-      number,
-      deviceId: row.deviceId,
-      type: "preventive",
-      faultReport: `Preventive maintenance: ${row.templateName} (v${row.templateVersion}) for ${row.manufacturer} ${row.model}, due ${row.dueDate}.`,
-      priority: "normal",
-      status: "open",
-    })
-    .returning({ id: workOrders.id });
+  let generated: { id: string; number: string };
+  try {
+    generated = await db.transaction(async (tx) => {
+      const number = await nextWorkOrderNumber(tx);
+      const [created] = await tx
+        .insert(workOrders)
+        .values({
+          number,
+          deviceId: row.deviceId,
+          type: "preventive",
+          faultReport: `Preventive maintenance: ${row.templateName} (v${row.templateVersion}) for ${row.manufacturer} ${row.model}, due ${row.dueDate}.`,
+          priority: "normal",
+          status: "open",
+        })
+        .returning({ id: workOrders.id });
 
-  await db
-    .update(pmSchedules)
-    .set({ workOrderId: created.id, updatedAt: new Date() })
-    .where(eq(pmSchedules.id, row.scheduleId));
+      const claimed = await tx
+        .update(pmSchedules)
+        .set({ workOrderId: created.id, updatedAt: new Date() })
+        .where(
+          and(
+            eq(pmSchedules.id, row.scheduleId),
+            isNull(pmSchedules.workOrderId),
+          ),
+        )
+        .returning({ id: pmSchedules.id });
+
+      if (claimed.length === 0) {
+        throw new DomainError("This occurrence already has a work order.");
+      }
+
+      return { id: created.id, number };
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,
     action: "create",
     entity: "work_orders",
-    entityId: created.id,
+    entityId: generated.id,
     newValues: {
-      number,
+      number: generated.number,
       type: "preventive",
       scheduleId: row.scheduleId,
     },
@@ -110,5 +130,5 @@ export async function generatePmWorkOrder(
 
   revalidatePath("/pm");
   revalidatePath("/work-orders");
-  return { success: `Work order ${number} generated.` };
+  return { success: `Work order ${generated.number} generated.` };
 }

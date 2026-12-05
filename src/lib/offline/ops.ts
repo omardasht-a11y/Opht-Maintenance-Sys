@@ -92,6 +92,7 @@ export type SyncResult = z.infer<typeof syncResultSchema>;
 
 export const syncResponseSchema = z.object({
   results: z.array(syncResultSchema),
+  failedAt: z.string().nullable().optional(),
   serverTime: z.string().datetime(),
 });
 

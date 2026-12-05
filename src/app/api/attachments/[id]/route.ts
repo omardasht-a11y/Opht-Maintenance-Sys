@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { attachments, tickets } from "@/db/schema";
 import { auth } from "@/auth";
 import { objectExists, presignDownload } from "@/lib/storage";
+import { isUuid } from "@/lib/db-errors";
 
 /**
  * Private download endpoint for stored files. Permission rules:
@@ -24,6 +25,9 @@ export async function GET(
   const role = session.user.role as string;
   const clientId = (session.user.clientId as string | null) ?? null;
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
 
   const [attachment] = await db
     .select()
@@ -62,6 +66,8 @@ export async function GET(
     );
   }
 
-  const url = await presignDownload(attachment.objectKey);
-  return NextResponse.redirect(url, 302);
+  const url = await presignDownload(attachment.objectKey, attachment.fileName);
+  const res = NextResponse.redirect(url, 302);
+  res.headers.set("Cache-Control", "private, no-store");
+  return res;
 }

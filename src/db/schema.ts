@@ -13,9 +13,10 @@ import {
   unique,
   uniqueIndex,
   index,
+  check,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -591,7 +592,10 @@ export const stockLevels = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [uniqueIndex("stock_levels_part_location_unique").on(t.partId, t.locationId)],
+  (t) => [
+    uniqueIndex("stock_levels_part_location_unique").on(t.partId, t.locationId),
+    check("stock_levels_quantity_non_negative", sql`${t.quantity} >= 0`),
+  ],
 );
 
 export const stockMovements = pgTable(
@@ -673,35 +677,42 @@ export const contractStatusEnum = pgEnum("contract_status", [
   "terminated",
 ]);
 
-export const contracts = pgTable("contracts", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  number: varchar("number", { length: 30 }).notNull().unique(),
-  clientId: uuid("client_id")
-    .notNull()
-    .references(() => clients.id, { onDelete: "restrict" }),
-  title: varchar("title", { length: 200 }).notNull(),
-  status: contractStatusEnum("status").notNull().default("draft"),
-  startDate: date("start_date").notNull(),
-  endDate: date("end_date"),
-  billingIntervalMonths: integer("billing_interval_months").notNull().default(12),
-  defaultPeriodicFeeUsd: numeric("default_periodic_fee_usd", {
-    precision: 12,
-    scale: 2,
-  })
-    .notNull()
-    .default("0"),
-  // Optional per-contract labor rate override (USD/hour). When null, the
-  // default labor rate applies.
-  laborRateUsd: numeric("labor_rate_usd", { precision: 10, scale: 2 }),
-  notes: text("notes"),
-  terminatedAt: timestamp("terminated_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const contracts = pgTable(
+  "contracts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    number: varchar("number", { length: 30 }).notNull().unique(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    title: varchar("title", { length: 200 }).notNull(),
+    status: contractStatusEnum("status").notNull().default("draft"),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date"),
+    billingIntervalMonths: integer("billing_interval_months").notNull().default(12),
+    defaultPeriodicFeeUsd: numeric("default_periodic_fee_usd", {
+      precision: 12,
+      scale: 2,
+    })
+      .notNull()
+      .default("0"),
+    // Optional per-contract labor rate override (USD/hour). When null, the
+    // default labor rate applies.
+    laborRateUsd: numeric("labor_rate_usd", { precision: 10, scale: 2 }),
+    notes: text("notes"),
+    terminatedAt: timestamp("terminated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("contracts_client_idx").on(t.clientId),
+    index("contracts_status_idx").on(t.status),
+  ],
+);
 
 export const contractDevices = pgTable(
   "contract_devices",
@@ -737,68 +748,84 @@ export const invoiceLineKindEnum = pgEnum("invoice_line_kind", [
   "custom",
 ]);
 
-export const invoices = pgTable("invoices", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  // Assigned when the invoice is issued, never before: drafts carry no number.
-  number: varchar("number", { length: 30 }).unique(),
-  clientId: uuid("client_id")
-    .notNull()
-    .references(() => clients.id, { onDelete: "restrict" }),
-  contractId: uuid("contract_id").references(() => contracts.id, {
-    onDelete: "set null",
-  }),
-  status: invoiceStatusEnum("status").notNull().default("draft"),
-  issueDate: date("issue_date"),
-  dueDate: date("due_date"),
-  subtotalUsd: numeric("subtotal_usd", { precision: 12, scale: 2 })
-    .notNull()
-    .default("0"),
-  // Snapshot of the tax rate at issue time; later settings changes never
-  // rewrite issued invoices.
-  taxRatePercent: numeric("tax_rate_percent", { precision: 5, scale: 2 })
-    .notNull()
-    .default("0"),
-  taxUsd: numeric("tax_usd", { precision: 12, scale: 2 }).notNull().default("0"),
-  totalUsd: numeric("total_usd", { precision: 12, scale: 2 }).notNull().default("0"),
-  notes: text("notes"),
-  issuedAt: timestamp("issued_at", { withTimezone: true }),
-  paidAt: timestamp("paid_at", { withTimezone: true }),
-  voidedAt: timestamp("voided_at", { withTimezone: true }),
-  createdBy: uuid("created_by").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    // Assigned when the invoice is issued, never before: drafts carry no number.
+    number: varchar("number", { length: 30 }).unique(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    contractId: uuid("contract_id").references(() => contracts.id, {
+      onDelete: "set null",
+    }),
+    status: invoiceStatusEnum("status").notNull().default("draft"),
+    issueDate: date("issue_date"),
+    dueDate: date("due_date"),
+    subtotalUsd: numeric("subtotal_usd", { precision: 12, scale: 2 })
+      .notNull()
+      .default("0"),
+    // Snapshot of the tax rate at issue time; later settings changes never
+    // rewrite issued invoices.
+    taxRatePercent: numeric("tax_rate_percent", { precision: 5, scale: 2 })
+      .notNull()
+      .default("0"),
+    taxUsd: numeric("tax_usd", { precision: 12, scale: 2 }).notNull().default("0"),
+    totalUsd: numeric("total_usd", { precision: 12, scale: 2 }).notNull().default("0"),
+    notes: text("notes"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("invoices_client_idx").on(t.clientId),
+    index("invoices_contract_idx").on(t.contractId),
+    index("invoices_status_idx").on(t.status),
+  ],
+);
 
-export const invoiceLines = pgTable("invoice_lines", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  invoiceId: uuid("invoice_id")
-    .notNull()
-    .references(() => invoices.id, { onDelete: "cascade" }),
-  kind: invoiceLineKindEnum("kind").notNull(),
-  description: varchar("description", { length: 500 }).notNull(),
-  quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull().default("1"),
-  unitPriceUsd: numeric("unit_price_usd", { precision: 12, scale: 2 }).notNull(),
-  amountUsd: numeric("amount_usd", { precision: 12, scale: 2 }).notNull(),
-  // Traceability back to what the line bills.
-  workOrderId: uuid("work_order_id").references(() => workOrders.id, {
-    onDelete: "set null",
-  }),
-  timeEventId: uuid("time_event_id"),
-  workOrderPartId: uuid("work_order_part_id"),
-  deviceId: uuid("device_id").references(() => devices.id, {
-    onDelete: "set null",
-  }),
-  // For contract-fee lines: the billing period the line covers.
-  periodStart: date("period_start"),
-  periodEnd: date("period_end"),
-  position: integer("position").notNull().default(0),
-});
+export const invoiceLines = pgTable(
+  "invoice_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    kind: invoiceLineKindEnum("kind").notNull(),
+    description: varchar("description", { length: 500 }).notNull(),
+    quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull().default("1"),
+    unitPriceUsd: numeric("unit_price_usd", { precision: 12, scale: 2 }).notNull(),
+    amountUsd: numeric("amount_usd", { precision: 12, scale: 2 }).notNull(),
+    // Traceability back to what the line bills.
+    workOrderId: uuid("work_order_id").references(() => workOrders.id, {
+      onDelete: "set null",
+    }),
+    timeEventId: uuid("time_event_id"),
+    workOrderPartId: uuid("work_order_part_id"),
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    // For contract-fee lines: the billing period the line covers.
+    periodStart: date("period_start"),
+    periodEnd: date("period_end"),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [
+    index("invoice_lines_invoice_idx").on(t.invoiceId),
+    index("invoice_lines_wo_idx").on(t.workOrderId),
+    index("invoice_lines_device_idx").on(t.deviceId),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // Organization settings (single row; the company's own details for PDFs and invoices)
@@ -975,7 +1002,10 @@ export const attachments = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("attachments_entity_idx").on(t.kind, t.entityId)],
+  (t) => [
+    index("attachments_entity_idx").on(t.kind, t.entityId),
+    uniqueIndex("attachments_object_key_unique").on(t.objectKey),
+  ],
 );
 
 export const ticketsRelations = relations(tickets, ({ many, one }) => ({

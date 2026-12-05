@@ -6,14 +6,15 @@ import {
   HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { DomainError, safeDispositionFilename } from "@/lib/db-errors";
 
 /**
  * File storage on Backblaze B2 via its S3-compatible API.
  *
- * The browser uploads directly to B2 with a short-lived presigned PUT URL;
- * the server never proxies the bytes. Downloads go through
+ * The browser uploads directly to B2 with a short-lived presigned PUT URL
+ * bound to exact ContentType and ContentLength. Downloads go through
  * /api/attachments/[id], which checks permission and redirects to a
- * short-lived presigned GET URL, so the bucket stays private.
+ * short-lived presigned GET URL with attachment Content-Disposition.
  *
  * Required environment variables:
  *   B2_KEY_ID      - B2 application key ID (S3 access key)
@@ -23,27 +24,39 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  *   B2_REGION      - the bucket's region, e.g. eu-central-003
  */
 
-const accessKeyId = process.env.B2_KEY_ID;
-const secretAccessKey = process.env.B2_APP_KEY;
-const bucket = process.env.B2_BUCKET;
-const endpoint = process.env.B2_ENDPOINT;
-const region = process.env.B2_REGION;
+function envConfig() {
+  return {
+    accessKeyId: process.env.B2_KEY_ID,
+    secretAccessKey: process.env.B2_APP_KEY,
+    bucket: process.env.B2_BUCKET,
+    endpoint: process.env.B2_ENDPOINT,
+    region: process.env.B2_REGION ?? "us-east-1",
+  };
+}
 
 let client: S3Client | null = null;
 
-function s3(): S3Client {
-  if (!client) {
-    client = new S3Client({
-      region: region ?? "us-east-1",
-      endpoint,
-      credentials: { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! },
-    });
-  }
-  return client;
+export function storageConfigured(): boolean {
+  const cfg = envConfig();
+  return Boolean(cfg.accessKeyId && cfg.secretAccessKey && cfg.bucket && cfg.endpoint);
 }
 
-export function storageConfigured(): boolean {
-  return Boolean(accessKeyId && secretAccessKey && bucket && endpoint);
+function s3(): { client: S3Client; bucket: string } {
+  const cfg = envConfig();
+  if (!cfg.accessKeyId || !cfg.secretAccessKey || !cfg.bucket || !cfg.endpoint) {
+    throw new DomainError("File storage is not configured on this server.");
+  }
+  if (!client) {
+    client = new S3Client({
+      region: cfg.region,
+      endpoint: cfg.endpoint,
+      credentials: {
+        accessKeyId: cfg.accessKeyId,
+        secretAccessKey: cfg.secretAccessKey,
+      },
+    });
+  }
+  return { client, bucket: cfg.bucket };
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB per photo
@@ -61,7 +74,7 @@ export function isAllowedPhotoType(contentType: string): boolean {
   return (ALLOWED_PHOTO_TYPES as readonly string[]).includes(contentType);
 }
 
-/** Sanitized, collision-free object key under a folder. */
+/** Sanitized, collision-free object key under a folder (e.g. `tickets/<clientId>`). */
 export function buildObjectKey(folder: string, fileName: string): string {
   const safe = fileName
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
@@ -70,33 +83,71 @@ export function buildObjectKey(folder: string, fileName: string): string {
   return `${folder}/${randomUUID()}-${safe || "file"}`;
 }
 
-/** Short-lived presigned URL the browser PUTs the file to. */
+/** Short-lived presigned URL bound to ContentType and ContentLength. */
 export async function presignUpload(
   key: string,
   contentType: string,
+  contentLength: number,
 ): Promise<string> {
+  const { client: c, bucket } = s3();
   return getSignedUrl(
-    s3(),
-    new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }),
+    c,
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ContentType: contentType,
+      ContentLength: contentLength,
+    }),
     { expiresIn: 600 },
   );
 }
 
-/** True when the object actually exists in the bucket. */
-export async function objectExists(key: string): Promise<boolean> {
+export type HeadObjectResult =
+  | { exists: true; contentLength: number; contentType: string | null }
+  | { exists: false };
+
+/** Verifies an object exists in storage and returns its actual size & MIME type. */
+export async function headObject(key: string): Promise<HeadObjectResult> {
+  const { client: c, bucket } = s3();
   try {
-    await s3().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-    return true;
-  } catch {
-    return false;
+    const res = await c.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return {
+      exists: true,
+      contentLength: res.ContentLength ?? 0,
+      contentType: res.ContentType ?? null,
+    };
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
+      ?.httpStatusCode;
+    const name = (error as { name?: string })?.name;
+    if (status === 404 || name === "NotFound" || name === "NoSuchKey") {
+      return { exists: false };
+    }
+    throw error;
   }
 }
 
-/** Short-lived presigned URL for reading the object (never public). */
-export async function presignDownload(key: string): Promise<string> {
+/** True when the object actually exists in the bucket. */
+export async function objectExists(key: string): Promise<boolean> {
+  const res = await headObject(key);
+  return res.exists;
+}
+
+/** Short-lived presigned URL for downloading the object with safe headers. */
+export async function presignDownload(
+  key: string,
+  fileName?: string,
+): Promise<string> {
+  const { client: c, bucket } = s3();
   return getSignedUrl(
-    s3(),
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
+    c,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ResponseContentDisposition: fileName
+        ? `attachment; filename="${safeDispositionFilename(fileName)}"`
+        : "attachment",
+    }),
     { expiresIn: 300 },
   );
 }

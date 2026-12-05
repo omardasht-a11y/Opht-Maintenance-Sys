@@ -4,11 +4,12 @@ import { z } from "zod";
 import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { db } from "@/db";
+import { db, type DbClient } from "@/db";
 import {
   users,
   devices,
   parts,
+  stockLocations,
   workOrders,
   workOrderEvents,
   workOrderParts,
@@ -24,7 +25,7 @@ import {
   type WorkOrderStatus,
 } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
-import { requirePermission, requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { canTransition } from "@/lib/work-orders";
 import { TICKET_STATUS_LABELS } from "@/lib/tickets";
 import { emailClientTicketStatus } from "@/lib/ticket-emails";
@@ -33,6 +34,7 @@ import { nextDueDate } from "@/lib/pm";
 import { recordStockMovement } from "@/lib/stock";
 import { sendEmail } from "@/lib/email";
 import { WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
+import { DomainError, mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -41,16 +43,19 @@ async function clientIp(): Promise<string | null> {
   );
 }
 
-async function addEvent(input: {
-  workOrderId: string;
-  actorId: string;
-  eventType: "status_change" | "note" | "time_entry" | "part_added" | "assignment" | "checklist";
-  fromStatus?: WorkOrderStatus | null;
-  toStatus?: WorkOrderStatus | null;
-  note?: string | null;
-  minutes?: number | null;
-}) {
-  await db.insert(workOrderEvents).values({
+async function addEvent(
+  input: {
+    workOrderId: string;
+    actorId: string;
+    eventType: "status_change" | "note" | "time_entry" | "part_added" | "assignment" | "checklist";
+    fromStatus?: WorkOrderStatus | null;
+    toStatus?: WorkOrderStatus | null;
+    note?: string | null;
+    minutes?: number | null;
+  },
+  executor: DbClient = db,
+) {
+  await executor.insert(workOrderEvents).values({
     workOrderId: input.workOrderId,
     eventType: input.eventType,
     fromStatus: input.fromStatus ?? null,
@@ -126,24 +131,33 @@ export async function createWorkOrder(
     .limit(1);
   if (!device) return { error: "Device not found." };
 
-  // Sequential, race-safe work order number from the settings counter.
-  const number = await nextWorkOrderNumber();
-
-  const [created] = await db
-    .insert(workOrders)
-    .values({
-      number,
-      deviceId: data.deviceId,
-      faultReport: data.faultReport,
-      priority: data.priority,
-    })
-    .returning({ id: workOrders.id });
+  let createdId: string;
+  let number: string;
+  try {
+    const res = await db.transaction(async (tx) => {
+      const woNumber = await nextWorkOrderNumber(tx);
+      const [row] = await tx
+        .insert(workOrders)
+        .values({
+          number: woNumber,
+          deviceId: data.deviceId,
+          faultReport: data.faultReport,
+          priority: data.priority,
+        })
+        .returning({ id: workOrders.id });
+      return { id: row.id, number: woNumber };
+    });
+    createdId = res.id;
+    number = res.number;
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,
     action: "create",
     entity: "work_orders",
-    entityId: created.id,
+    entityId: createdId,
     newValues: { number, ...scrub(data) },
     ipAddress: await clientIp(),
   });
@@ -270,69 +284,146 @@ export async function changeWorkOrderStatus(
     }
   }
 
-  await db
-    .update(workOrders)
-    .set({
-      status: toStatus,
-      closedAt: toStatus === "closed" ? new Date() : null,
-      updatedAt: new Date(),
-    })
-    .where(eq(workOrders.id, id));
+  let recurringAudit: { scheduleId: string; planId: string; dueDate: string } | null = null;
+  let mirroredTicket: {
+    id: string;
+    number: string;
+    title: string;
+    clientUserId: string;
+  } | null = null;
 
-  // Recurrence: closing a preventive work order completes its schedule and
-  // books the next occurrence one interval from today.
-  if (wo.type === "preventive" && toStatus === "closed") {
-    const [schedule] = await db
-      .select({
-        id: pmSchedules.id,
-        planId: pmSchedules.planId,
-        completedAt: pmSchedules.completedAt,
-      })
-      .from(pmSchedules)
-      .where(eq(pmSchedules.workOrderId, id))
-      .limit(1);
-    if (schedule && !schedule.completedAt) {
-      const [plan] = await db
-        .select({
-          intervalDays: pmPlans.intervalDays,
-          active: pmPlans.active,
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(workOrders)
+        .set({
+          status: toStatus,
+          closedAt: toStatus === "closed" ? new Date() : null,
+          updatedAt: new Date(),
         })
-        .from(pmPlans)
-        .where(eq(pmPlans.id, schedule.planId))
-        .limit(1);
+        .where(and(eq(workOrders.id, id), eq(workOrders.status, wo.status)))
+        .returning({ id: workOrders.id });
 
-      await db
-        .update(pmSchedules)
-        .set({ completedAt: new Date(), updatedAt: new Date() })
-        .where(eq(pmSchedules.id, schedule.id));
-
-      if (plan?.active) {
-        const dueDate = nextDueDate(new Date(), plan.intervalDays);
-        await db.insert(pmSchedules).values({
-          deviceId: wo.deviceId,
-          planId: schedule.planId,
-          dueDate,
-        });
-        await recordAudit({
-          actor: user,
-          action: "create",
-          entity: "pm_schedules",
-          entityId: schedule.id,
-          newValues: { planId: schedule.planId, dueDate, origin: "recurrence" },
-          source: "system",
-        });
+      if (updated.length === 0) {
+        throw new DomainError(
+          "Work order status changed concurrently. Please refresh and try again.",
+        );
       }
-    }
+
+      // Recurrence: closing a preventive work order completes its schedule and
+      // books the next occurrence one interval from today.
+      if (wo.type === "preventive" && toStatus === "closed") {
+        const [schedule] = await tx
+          .select({
+            id: pmSchedules.id,
+            planId: pmSchedules.planId,
+            completedAt: pmSchedules.completedAt,
+          })
+          .from(pmSchedules)
+          .where(eq(pmSchedules.workOrderId, id))
+          .limit(1);
+        if (schedule && !schedule.completedAt) {
+          const [plan] = await tx
+            .select({
+              intervalDays: pmPlans.intervalDays,
+              active: pmPlans.active,
+            })
+            .from(pmPlans)
+            .where(eq(pmPlans.id, schedule.planId))
+            .limit(1);
+
+          await tx
+            .update(pmSchedules)
+            .set({ completedAt: new Date(), updatedAt: new Date() })
+            .where(eq(pmSchedules.id, schedule.id));
+
+          if (plan?.active) {
+            const dueDate = nextDueDate(new Date(), plan.intervalDays);
+            const [nextSchedule] = await tx
+              .insert(pmSchedules)
+              .values({
+                deviceId: wo.deviceId,
+                planId: schedule.planId,
+                dueDate,
+              })
+              .returning({ id: pmSchedules.id });
+            recurringAudit = {
+              scheduleId: nextSchedule.id,
+              planId: schedule.planId,
+              dueDate,
+            };
+          }
+        }
+      }
+
+      await addEvent(
+        {
+          workOrderId: id,
+          actorId: user.id,
+          eventType: "status_change",
+          fromStatus: wo.status,
+          toStatus,
+          note: parsed.data.note ?? null,
+        },
+        tx,
+      );
+
+      // Mirror the outcome onto the client portal ticket, when this work order
+      // came from one: resolved work order resolves the ticket, closed closes it.
+      if (wo.ticketId && (toStatus === "resolved" || toStatus === "closed")) {
+        const [ticket] = await tx
+          .select()
+          .from(tickets)
+          .where(eq(tickets.id, wo.ticketId))
+          .limit(1);
+        if (
+          ticket &&
+          ticket.status !== toStatus &&
+          canTransition(ticket.status, toStatus)
+        ) {
+          await tx
+            .update(tickets)
+            .set({ status: toStatus, updatedAt: new Date() })
+            .where(eq(tickets.id, ticket.id));
+          await tx.insert(ticketEvents).values({
+            ticketId: ticket.id,
+            authorUserId: user.id,
+            eventType: "status_change",
+            oldStatus: ticket.status,
+            newStatus: toStatus,
+            body:
+              toStatus === "resolved"
+                ? `Work order ${wo.number} was resolved.`
+                : `Work order ${wo.number} was closed.`,
+          });
+          mirroredTicket = {
+            id: ticket.id,
+            number: ticket.number,
+            title: ticket.title,
+            clientUserId: ticket.clientUserId,
+          };
+        }
+      }
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
   }
 
-  await addEvent({
-    workOrderId: id,
-    actorId: user.id,
-    eventType: "status_change",
-    fromStatus: wo.status,
-    toStatus,
-    note: parsed.data.note ?? null,
-  });
+  if (recurringAudit !== null) {
+    const rec = recurringAudit as {
+      scheduleId: string;
+      planId: string;
+      dueDate: string;
+    };
+    await recordAudit({
+      actor: user,
+      action: "create",
+      entity: "pm_schedules",
+      entityId: rec.scheduleId,
+      newValues: { planId: rec.planId, dueDate: rec.dueDate, origin: "recurrence" },
+      source: "system",
+    });
+  }
 
   await recordAudit({
     actor: user,
@@ -344,55 +435,31 @@ export async function changeWorkOrderStatus(
     ipAddress: await clientIp(),
   });
 
-  revalidatePath(`/work-orders/${id}`);
-
-  // Mirror the outcome onto the client portal ticket, when this work order
-  // came from one: resolved work order resolves the ticket, closed closes it.
-  if (wo.ticketId && (toStatus === "resolved" || toStatus === "closed")) {
-    const [ticket] = await db
-      .select()
-      .from(tickets)
-      .where(eq(tickets.id, wo.ticketId))
+  if (mirroredTicket !== null && (toStatus === "resolved" || toStatus === "closed")) {
+    const mt = mirroredTicket as {
+      id: string;
+      number: string;
+      title: string;
+      clientUserId: string;
+    };
+    const [clientUser] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, mt.clientUserId))
       .limit(1);
-    if (
-      ticket &&
-      ticket.status !== toStatus &&
-      canTransition(ticket.status, toStatus)
-    ) {
-      await db
-        .update(tickets)
-        .set({ status: toStatus, updatedAt: new Date() })
-        .where(eq(tickets.id, ticket.id));
-      await db.insert(ticketEvents).values({
-        ticketId: ticket.id,
-        authorUserId: user.id,
-        eventType: "status_change",
-        oldStatus: ticket.status,
-        newStatus: toStatus,
-        body:
+    if (clientUser) {
+      await emailClientTicketStatus({
+        to: clientUser.email,
+        ticketNumber: mt.number,
+        title: mt.title,
+        newStatus: TICKET_STATUS_LABELS[toStatus],
+        note:
           toStatus === "resolved"
-            ? `Work order ${wo.number} was resolved.`
+            ? `Work order ${wo.number} was resolved. Please confirm in the portal.`
             : `Work order ${wo.number} was closed.`,
       });
-      const [clientUser] = await db
-        .select({ email: users.email })
-        .from(users)
-        .where(eq(users.id, ticket.clientUserId))
-        .limit(1);
-      if (clientUser) {
-        await emailClientTicketStatus({
-          to: clientUser.email,
-          ticketNumber: ticket.number,
-          title: ticket.title,
-          newStatus: TICKET_STATUS_LABELS[toStatus],
-          note:
-            toStatus === "resolved"
-              ? `Work order ${wo.number} was resolved. Please confirm in the portal.`
-              : `Work order ${wo.number} was closed.`,
-        });
-      }
-      revalidatePath(`/tickets/${ticket.id}`);
     }
+    revalidatePath(`/tickets/${mt.id}`);
   }
 
   if (
@@ -432,24 +499,36 @@ export async function addWorkOrderNote(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const user = await requireUser(); // any internal role can comment
+  const user = await requirePermission("devices:write");
   const parsed = noteSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const [wo] = await db
-    .select({ id: workOrders.id })
+    .select({ id: workOrders.id, status: workOrders.status })
     .from(workOrders)
     .where(eq(workOrders.id, parsed.data.id))
     .limit(1);
   if (!wo) return { error: "Work order not found." };
+  if (wo.status === "closed" || wo.status === "invoiced") {
+    return { error: "Notes cannot be added to a closed work order." };
+  }
 
   await addEvent({
     workOrderId: parsed.data.id,
     actorId: user.id,
     eventType: "note",
     note: parsed.data.note,
+  });
+
+  await recordAudit({
+    actor: user,
+    action: "create",
+    entity: "work_order_events",
+    entityId: parsed.data.id,
+    newValues: { eventType: "note" },
+    ipAddress: await clientIp(),
   });
 
   revalidatePath(`/work-orders/${parsed.data.id}`);
@@ -470,18 +549,21 @@ export async function addWorkOrderTime(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const user = await requireUser();
+  const user = await requirePermission("devices:write");
   const parsed = timeSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const [wo] = await db
-    .select({ id: workOrders.id })
+    .select({ id: workOrders.id, status: workOrders.status })
     .from(workOrders)
     .where(eq(workOrders.id, parsed.data.id))
     .limit(1);
   if (!wo) return { error: "Work order not found." };
+  if (wo.status === "closed" || wo.status === "invoiced") {
+    return { error: "Time entries cannot be added to a closed work order." };
+  }
 
   await addEvent({
     workOrderId: parsed.data.id,
@@ -489,6 +571,15 @@ export async function addWorkOrderTime(
     eventType: "time_entry",
     minutes: parsed.data.minutes,
     note: parsed.data.note ?? null,
+  });
+
+  await recordAudit({
+    actor: user,
+    action: "create",
+    entity: "work_order_events",
+    entityId: parsed.data.id,
+    newValues: { eventType: "time_entry", minutes: parsed.data.minutes },
+    ipAddress: await clientIp(),
   });
 
   revalidatePath(`/work-orders/${parsed.data.id}`);
@@ -542,57 +633,79 @@ export async function addWorkOrderPart(
     catalogPartName = part.name;
   }
 
-  await db.insert(workOrderParts).values({
-    workOrderId: id,
-    partName,
-    partId: partId || null,
-    quantity,
-    unitCostUsd: unitCost.toFixed(2),
-    actorUserId: user.id,
-  });
-
   if (partId && locationId) {
-    try {
-      const { resultingQuantity } = await recordStockMovement({
-        partId,
-        locationId,
-        type: "consumption",
-        quantity,
-        workOrderId: id,
-        note: `Consumed by work order`,
-        actorUserId: user.id,
-      });
-
-      await recordAudit({
-        actor: user,
-        action: "create",
-        entity: "stock_movements",
-        entityId: partId,
-        newValues: {
-          type: "consumption",
-          quantity,
-          resultingQuantity,
-          workOrderId: id,
-          origin: "work_order_part",
-        },
-        ipAddress: await clientIp(),
-      });
-    } catch (error) {
-      return {
-        error:
-          error instanceof Error
-            ? error.message
-            : "The part was added but stock could not be consumed.",
-      };
+    const [loc] = await db
+      .select({ id: stockLocations.id, active: stockLocations.active })
+      .from(stockLocations)
+      .where(eq(stockLocations.id, locationId))
+      .limit(1);
+    if (!loc || !loc.active) {
+      return { error: "Selected stock location is not active." };
     }
   }
 
-  await addEvent({
-    workOrderId: id,
-    actorId: user.id,
-    eventType: "part_added",
-    note: `${quantity} × ${partName} @ ${unitCost.toFixed(2)} USD${partId && locationId ? " (stock consumed)" : ""}`,
-  });
+  let consumedResultingQty: number | null = null;
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(workOrderParts).values({
+        workOrderId: id,
+        partName,
+        partId: partId || null,
+        quantity,
+        unitCostUsd: unitCost.toFixed(2),
+        actorUserId: user.id,
+      });
+
+      if (partId && locationId) {
+        const { resultingQuantity } = await recordStockMovement(
+          {
+            partId,
+            locationId,
+            type: "consumption",
+            quantity,
+            workOrderId: id,
+            note: `Consumed by work order ${wo.number}`,
+            actorUserId: user.id,
+          },
+          tx,
+        );
+        consumedResultingQty = resultingQuantity;
+      }
+
+      await addEvent(
+        {
+          workOrderId: id,
+          actorId: user.id,
+          eventType: "part_added",
+          note: `${quantity} × ${partName} @ ${unitCost.toFixed(2)} USD${partId && locationId ? " (stock consumed)" : ""}`,
+        },
+        tx,
+      );
+    });
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        fallback: "Could not add part and update stock.",
+      }),
+    };
+  }
+
+  if (partId && locationId && consumedResultingQty !== null) {
+    await recordAudit({
+      actor: user,
+      action: "create",
+      entity: "stock_movements",
+      entityId: partId,
+      newValues: {
+        type: "consumption",
+        quantity,
+        resultingQuantity: consumedResultingQty,
+        workOrderId: id,
+        origin: "work_order_part",
+      },
+      ipAddress: await clientIp(),
+    });
+  }
 
   await recordAudit({
     actor: user,
@@ -632,7 +745,7 @@ export async function submitPmChecklist(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const user = await requireUser(); // any internal role records; the actor is stored per result
+  const user = await requirePermission("devices:write");
 
   const parsed = checklistSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -715,30 +828,39 @@ export async function submitPmChecklist(
     };
   }
 
-  await db
-    .delete(pmChecklistResults)
-    .where(eq(pmChecklistResults.workOrderId, id));
-  await db.insert(pmChecklistResults).values(
-    submittedResults.map((result) => ({
-      workOrderId: id,
-      templateId: template.id,
-      templateVersion: template.version,
-      itemText: result.itemText,
-      required: itemsByText.get(result.itemText)?.required ?? true,
-      result: result.result,
-      note: result.note || null,
-      actorUserId: user.id,
-    })),
-  );
-
   const passCount = submittedResults.filter((r) => r.result === "pass").length;
   const failCount = submittedResults.filter((r) => r.result === "fail").length;
-  await addEvent({
-    workOrderId: id,
-    actorId: user.id,
-    eventType: "checklist",
-    note: `Checklist recorded against template v${template.version}: ${passCount} pass, ${failCount} fail, ${submittedResults.length - passCount - failCount} n/a`,
-  });
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(pmChecklistResults)
+        .where(eq(pmChecklistResults.workOrderId, id));
+      await tx.insert(pmChecklistResults).values(
+        submittedResults.map((result) => ({
+          workOrderId: id,
+          templateId: template.id,
+          templateVersion: template.version,
+          itemText: result.itemText,
+          required: itemsByText.get(result.itemText)?.required ?? true,
+          result: result.result,
+          note: result.note || null,
+          actorUserId: user.id,
+        })),
+      );
+      await addEvent(
+        {
+          workOrderId: id,
+          actorId: user.id,
+          eventType: "checklist",
+          note: `Checklist recorded against template v${template.version}: ${passCount} pass, ${failCount} fail, ${submittedResults.length - passCount - failCount} n/a`,
+        },
+        tx,
+      );
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
 
   await recordAudit({
     actor: user,
@@ -781,6 +903,9 @@ export async function updateResolution(
     .where(eq(workOrders.id, parsed.data.id))
     .limit(1);
   if (!wo) return { error: "Work order not found." };
+  if (wo.status === "closed" || wo.status === "invoiced") {
+    return { error: "Resolution notes cannot be edited on a closed work order." };
+  }
 
   await db
     .update(workOrders)

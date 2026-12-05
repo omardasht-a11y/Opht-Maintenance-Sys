@@ -1,16 +1,23 @@
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbClient } from "@/db";
 import { settings } from "@/db/schema";
-import { getSettings } from "@/lib/settings";
+
+async function ensureSettingsRow(executor: DbClient): Promise<void> {
+  await executor
+    .insert(settings)
+    .values({ id: "default" })
+    .onConflictDoNothing({ target: settings.id });
+}
 
 /**
- * Sequential, race-safe work order number. The counter lives on the singleton
- * settings row and is incremented in SQL, so two concurrent creations can
- * never draw the same number.
+ * Sequential, race-safe work order number. Accepts an optional transaction
+ * executor so rollbacks never burn a sequence number.
  */
-export async function nextWorkOrderNumber(): Promise<string> {
-  await getSettings(); // ensure the singleton row exists
-  const [row] = await db
+export async function nextWorkOrderNumber(
+  executor: DbClient = db,
+): Promise<string> {
+  await ensureSettingsRow(executor);
+  const [row] = await executor
     .update(settings)
     .set({ workOrderCounter: sql`${settings.workOrderCounter} + 1` })
     .where(eq(settings.id, "default"))
@@ -19,9 +26,11 @@ export async function nextWorkOrderNumber(): Promise<string> {
 }
 
 /** Sequential contract number, same race-safe pattern. */
-export async function nextContractNumber(): Promise<string> {
-  await getSettings();
-  const [row] = await db
+export async function nextContractNumber(
+  executor: DbClient = db,
+): Promise<string> {
+  await ensureSettingsRow(executor);
+  const [row] = await executor
     .update(settings)
     .set({ contractCounter: sql`${settings.contractCounter} + 1` })
     .where(eq(settings.id, "default"))
@@ -30,12 +39,14 @@ export async function nextContractNumber(): Promise<string> {
 }
 
 /**
- * Sequential invoice number. Drafts carry no number; this runs once, at
- * issue time, so gaps only occur if an issue is rolled back mid-transaction.
+ * Sequential invoice number. Drafts carry no number; this runs inside the
+ * issue transaction so rollbacks do not burn invoice numbers.
  */
-export async function nextInvoiceNumber(): Promise<string> {
-  await getSettings();
-  const [row] = await db
+export async function nextInvoiceNumber(
+  executor: DbClient = db,
+): Promise<string> {
+  await ensureSettingsRow(executor);
+  const [row] = await executor
     .update(settings)
     .set({ invoiceCounter: sql`${settings.invoiceCounter} + 1` })
     .where(eq(settings.id, "default"))
@@ -44,9 +55,11 @@ export async function nextInvoiceNumber(): Promise<string> {
 }
 
 /** Sequential ticket number for client portal tickets. */
-export async function nextTicketNumber(): Promise<string> {
-  await getSettings();
-  const [row] = await db
+export async function nextTicketNumber(
+  executor: DbClient = db,
+): Promise<string> {
+  await ensureSettingsRow(executor);
+  const [row] = await executor
     .update(settings)
     .set({ ticketCounter: sql`${settings.ticketCounter} + 1` })
     .where(eq(settings.id, "default"))

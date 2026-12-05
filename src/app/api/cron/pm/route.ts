@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -37,8 +38,11 @@ export async function GET(request: Request) {
       { status: 500 },
     );
   }
-  const auth = request.headers.get("authorization");
-  if (auth !== `Bearer ${secret}`) {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(authHeader);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -77,31 +81,54 @@ export async function GET(request: Request) {
 
   const generated: { number: string; device: string; dueDate: string }[] = [];
   for (const row of due) {
-    const number = await nextWorkOrderNumber();
-    const [created] = await db
-      .insert(workOrders)
-      .values({
-        number,
-        deviceId: row.deviceId,
-        type: "preventive",
-        faultReport: `Preventive maintenance: ${row.templateName} (v${row.templateVersion}) for ${row.manufacturer} ${row.model}, due ${row.dueDate}.`,
-        priority: "normal",
-        status: "open",
-      })
-      .returning({ id: workOrders.id });
+    const result = await db.transaction(async (tx) => {
+      // Optimistic claim: only proceed if no other cron run or user already
+      // linked a work order to this schedule.
+      const number = await nextWorkOrderNumber(tx);
+      const [created] = await tx
+        .insert(workOrders)
+        .values({
+          number,
+          deviceId: row.deviceId,
+          type: "preventive",
+          faultReport: `Preventive maintenance: ${row.templateName} (v${row.templateVersion}) for ${row.manufacturer} ${row.model}, due ${row.dueDate}.`,
+          priority: "normal",
+          status: "open",
+        })
+        .returning({ id: workOrders.id });
 
-    await db
-      .update(pmSchedules)
-      .set({ workOrderId: created.id, updatedAt: new Date() })
-      .where(eq(pmSchedules.id, row.scheduleId));
+      const claimed = await tx
+        .update(pmSchedules)
+        .set({ workOrderId: created.id, updatedAt: new Date() })
+        .where(
+          and(
+            eq(pmSchedules.id, row.scheduleId),
+            isNull(pmSchedules.workOrderId),
+          ),
+        )
+        .returning({ id: pmSchedules.id });
+
+      if (claimed.length === 0) {
+        // Another concurrent sweep already generated this WO — rollback tx.
+        throw new Error("SCHEDULE_ALREADY_CLAIMED");
+      }
+      return { id: created.id, number };
+    }).catch((err) => {
+      if (err instanceof Error && err.message === "SCHEDULE_ALREADY_CLAIMED") {
+        return null;
+      }
+      throw err;
+    });
+
+    if (!result) continue;
 
     await recordAudit({
       actor: null,
       action: "create",
       entity: "work_orders",
-      entityId: created.id,
+      entityId: result.id,
       newValues: {
-        number,
+        number: result.number,
         type: "preventive",
         scheduleId: row.scheduleId,
         origin: "cron",
@@ -110,7 +137,7 @@ export async function GET(request: Request) {
     });
 
     generated.push({
-      number,
+      number: result.number,
       device: `${row.manufacturer} ${row.model} (S/N ${row.serialNumber})`,
       dueDate: row.dueDate,
     });
@@ -143,8 +170,10 @@ export async function GET(request: Request) {
       ),
     );
 
-  // Calibrations due or overdue: the latest record per device decides.
-  const calibrationsDue = await db
+  // Calibrations due or overdue: find the latest calibration record per
+  // in-service device FIRST, then filter to those whose nextDueDate <= today
+  // so recalibrated devices are never falsely flagged by older records.
+  const allCalibrations = await db
     .select({
       deviceId: calibrationRecords.deviceId,
       nextDueDate: calibrationRecords.nextDueDate,
@@ -160,25 +189,22 @@ export async function GET(request: Request) {
     .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
     .innerJoin(sites, eq(devices.siteId, sites.id))
     .innerJoin(clients, eq(sites.clientId, clients.id))
-    .where(
-      and(
-        lte(calibrationRecords.nextDueDate, today),
-        eq(devices.status, "in_service"),
-      ),
-    )
+    .where(eq(devices.status, "in_service"))
     .orderBy(calibrationRecords.performedAt);
 
   const latestPerDevice = new Map<
     string,
-    (typeof calibrationsDue)[number]
+    (typeof allCalibrations)[number]
   >();
-  for (const row of calibrationsDue) {
+  for (const row of allCalibrations) {
     const existing = latestPerDevice.get(row.deviceId);
     if (!existing || row.performedAt >= existing.performedAt) {
       latestPerDevice.set(row.deviceId, row);
     }
   }
-  const calibrationsOverdue = [...latestPerDevice.values()];
+  const calibrationsOverdue = [...latestPerDevice.values()].filter(
+    (row) => row.nextDueDate !== null && row.nextDueDate <= today,
+  );
 
   // Low stock: parts whose total on-hand across all locations has fallen to
   // or below their reorder point.

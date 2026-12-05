@@ -1,12 +1,14 @@
-import { drizzle } from "drizzle-orm/neon-http";
-import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
+import { Pool } from "@neondatabase/serverless";
 import * as schema from "./schema";
 
 /**
- * Neon HTTP driver: connectionless, fits Vercel serverless functions.
+ * Neon serverless WebSocket pool driver: supports interactive SQL transactions
+ * (db.transaction) while remaining serverless-friendly on Vercel.
  * Initialized lazily so builds and imports never require a database;
  * the error surfaces on first actual query with a clear message.
  */
+let _pool: Pool | null = null;
 let _db: ReturnType<typeof drizzle<typeof schema>> | null = null;
 
 export function getDb() {
@@ -17,7 +19,8 @@ export function getDb() {
         "DATABASE_URL is not set. Copy .env.example to .env.local and fill it in.",
       );
     }
-    _db = drizzle(neon(databaseUrl), { schema });
+    _pool = new Pool({ connectionString: databaseUrl });
+    _db = drizzle(_pool, { schema });
   }
   return _db;
 }
@@ -30,3 +33,5 @@ export const db = new Proxy({} as ReturnType<typeof drizzle<typeof schema>>, {
 });
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
+export type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type DbClient = Db | DbTransaction;

@@ -2,11 +2,13 @@
 
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { portalInvites, users } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
+import { DomainError, getPgErrorCode, mapActionError } from "@/lib/db-errors";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -26,25 +28,25 @@ export async function registerPortalUser(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  const ip = await clientIp();
+  const ipLimit = checkRateLimit(`register:ip:${ip ?? "unknown"}`, {
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!ipLimit.allowed) {
+    return {
+      error: `Too many registration attempts. Try again in ${ipLimit.retryAfterSec}s.`,
+    };
+  }
+
   const parsed = registerSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
   const { name, email, password, invite } = parsed.data;
+  const normalizedEmail = email.toLowerCase();
 
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email.toLowerCase()))
-    .limit(1);
-  if (existing) {
-    return { error: "An account with this email already exists." };
-  }
-
-  // Resolve the invite, if any. A valid invite places the user in the
-  // invited organization and approves them immediately; without one the
-  // account starts pending with no organization until an admin assigns one.
-  let inviteRow: typeof portalInvites.$inferSelect | null = null;
+  // Pre-validate invite before spending CPU on bcrypt.
   if (invite && invite.length > 0) {
     const [row] = await db
       .select()
@@ -57,32 +59,77 @@ export async function registerPortalUser(
     if (row.expiresAt.getTime() < Date.now()) {
       return { error: "This invite link has expired. Ask for a new one." };
     }
-    if (row.email && row.email.toLowerCase() !== email.toLowerCase()) {
+    if (row.email && row.email.toLowerCase() !== normalizedEmail) {
       return {
         error: "This invite is restricted to a different email address.",
       };
     }
-    inviteRow = row;
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const [created] = await db
-    .insert(users)
-    .values({
-      name,
-      email: email.toLowerCase(),
-      passwordHash,
-      role: "client",
-      clientId: inviteRow?.clientId ?? null,
-      approvalStatus: inviteRow ? "approved" : "pending",
-    })
-    .returning({ id: users.id });
 
-  if (inviteRow) {
-    await db
-      .update(portalInvites)
-      .set({ usedAt: new Date() })
-      .where(eq(portalInvites.id, inviteRow.id));
+  let created: { id: string; invited: boolean };
+  try {
+    created = await db.transaction(async (tx) => {
+      let claimedClientId: string | null = null;
+      let invited = false;
+
+      if (invite && invite.length > 0) {
+        // Atomically claim the single-use invite inside the transaction so
+        // concurrent requests with the same token can never both succeed.
+        const [claimed] = await tx
+          .update(portalInvites)
+          .set({ usedAt: new Date() })
+          .where(
+            and(
+              eq(portalInvites.token, invite),
+              isNull(portalInvites.usedAt),
+              gt(portalInvites.expiresAt, new Date()),
+            ),
+          )
+          .returning({
+            id: portalInvites.id,
+            clientId: portalInvites.clientId,
+            email: portalInvites.email,
+          });
+
+        if (!claimed) {
+          throw new DomainError(
+            "This invite link is invalid, expired, or has already been used.",
+          );
+        }
+        if (claimed.email && claimed.email.toLowerCase() !== normalizedEmail) {
+          throw new DomainError(
+            "This invite is restricted to a different email address.",
+          );
+        }
+        claimedClientId = claimed.clientId;
+        invited = true;
+      }
+
+      const [user] = await tx
+        .insert(users)
+        .values({
+          name,
+          email: normalizedEmail,
+          passwordHash,
+          role: "client",
+          clientId: claimedClientId,
+          approvalStatus: invited ? "approved" : "pending",
+        })
+        .returning({ id: users.id });
+
+      return { id: user.id, invited };
+    });
+  } catch (error) {
+    // Avoid disclosing whether an email is already registered on open signup.
+    if (getPgErrorCode(error) === "23505") {
+      return {
+        error:
+          "Unable to create an account with those details. If you already have an account, sign in instead.",
+      };
+    }
+    return { error: mapActionError(error) };
   }
 
   await recordAudit({
@@ -93,14 +140,14 @@ export async function registerPortalUser(
     newValues: scrub({
       role: "client",
       selfRegistered: true,
-      invited: Boolean(inviteRow),
-      approvalStatus: inviteRow ? "approved" : "pending",
+      invited: created.invited,
+      approvalStatus: created.invited ? "approved" : "pending",
     }),
-    ipAddress: await clientIp(),
+    ipAddress: ip,
   });
 
   return {
-    success: inviteRow
+    success: created.invited
       ? "Account created. You can sign in to the client portal now."
       : "Account created. An administrator must approve it before you can sign in.",
   };

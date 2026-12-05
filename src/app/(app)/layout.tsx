@@ -80,6 +80,9 @@ export default async function AppLayout({
             </Link>
             {can(user.role, "users:manage") && (
               <>
+                <Link href="/users" className="text-gray-600 hover:text-gray-900">
+                  Staff users
+                </Link>
                 <Link href="/portal-users" className="text-gray-600 hover:text-gray-900">
                   Portal users
                 </Link>
@@ -87,6 +90,11 @@ export default async function AppLayout({
                   Settings
                 </Link>
               </>
+            )}
+            {can(user.role, "audit:read") && (
+              <Link href="/audit-log" className="text-gray-600 hover:text-gray-900">
+                Audit log
+              </Link>
             )}
           </nav>
           <div className="flex items-center gap-4 text-sm">

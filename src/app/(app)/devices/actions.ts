@@ -11,13 +11,10 @@ import {
 } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { isUuid, mapActionError, optionalIsoDateSchema } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
-const dateString = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
-  .optional()
-  .or(z.literal(""));
+const dateString = optionalIsoDateSchema;
 
 const deviceSchema = z.object({
   modelId: z.string().uuid("Choose a device model"),
@@ -71,12 +68,12 @@ export async function createDevice(
     revalidatePath("/devices");
     return { success: "Device registered." };
   } catch (error) {
-    if (error instanceof Error && error.message.includes("unique")) {
-      return {
-        error: "A device with this serial number already exists for this model.",
-      };
-    }
-    throw error;
+    return {
+      error: mapActionError(error, {
+        unique: "A device with this serial number already exists for this model.",
+        foreignKey: "Selected device model or site does not exist.",
+      }),
+    };
   }
 }
 
@@ -86,7 +83,9 @@ export async function updateDevice(
 ): Promise<ActionState> {
   const user = await requirePermission("devices:write");
 
-  const id = z.string().uuid().parse(formData.get("id"));
+  const rawId = formData.get("id");
+  if (!isUuid(rawId)) return { error: "Invalid device ID." };
+  const id = rawId;
   const parsed = deviceSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -117,12 +116,12 @@ export async function updateDevice(
       })
       .where(eq(devices.id, id));
   } catch (error) {
-    if (error instanceof Error && error.message.includes("unique")) {
-      return {
-        error: "A device with this serial number already exists for this model.",
-      };
-    }
-    throw error;
+    return {
+      error: mapActionError(error, {
+        unique: "A device with this serial number already exists for this model.",
+        foreignKey: "Selected device model or site does not exist.",
+      }),
+    };
   }
 
   await recordAudit({

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { eq, and } from "drizzle-orm";
+import { eq, and, count } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
@@ -9,6 +9,13 @@ import { contractDevices, contracts, devices, sites } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
 import { nextContractNumber } from "@/lib/wo-number";
+import {
+  DomainError,
+  isoDateSchema,
+  isUuid,
+  mapActionError,
+  optionalIsoDateSchema,
+} from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -20,12 +27,8 @@ async function clientIp(): Promise<string | null> {
 const contractSchema = z.object({
   clientId: z.string().uuid("Client is required"),
   title: z.string().trim().min(1, "Title is required").max(200),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Start date is required"),
-  endDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .or(z.literal("")),
+  startDate: isoDateSchema,
+  endDate: optionalIsoDateSchema,
   billingIntervalMonths: z.coerce
     .number()
     .int("Whole months only")
@@ -57,37 +60,49 @@ export async function createContract(
     return { error: "End date cannot be before the start date." };
   }
 
-  const number = await nextContractNumber();
-  const [created] = await db
-    .insert(contracts)
-    .values({
-      number,
-      clientId: data.clientId,
-      title: data.title,
-      status: "draft",
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      billingIntervalMonths: data.billingIntervalMonths,
-      defaultPeriodicFeeUsd: data.defaultPeriodicFee.toFixed(2),
-      laborRateUsd:
-        data.laborRate === "" || data.laborRate === undefined
-          ? null
-          : data.laborRate.toFixed(2),
-      notes: data.notes || null,
-    })
-    .returning({ id: contracts.id });
+  let created: { id: string; number: string };
+  try {
+    created = await db.transaction(async (tx) => {
+      const number = await nextContractNumber(tx);
+      const [row] = await tx
+        .insert(contracts)
+        .values({
+          number,
+          clientId: data.clientId,
+          title: data.title,
+          status: "draft",
+          startDate: data.startDate,
+          endDate: data.endDate || null,
+          billingIntervalMonths: data.billingIntervalMonths,
+          defaultPeriodicFeeUsd: data.defaultPeriodicFee.toFixed(2),
+          laborRateUsd:
+            data.laborRate === "" || data.laborRate === undefined
+              ? null
+              : data.laborRate.toFixed(2),
+          notes: data.notes || null,
+        })
+        .returning({ id: contracts.id });
+      return { id: row.id, number };
+    });
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        foreignKey: "Selected client does not exist.",
+      }),
+    };
+  }
 
   await recordAudit({
     actor: user,
     action: "create",
     entity: "contracts",
     entityId: created.id,
-    newValues: { ...scrub(data), number },
+    newValues: { ...scrub(data), number: created.number },
     ipAddress: await clientIp(),
   });
 
   revalidatePath("/contracts");
-  return { success: `Contract ${number} created as a draft.` };
+  return { success: `Contract ${created.number} created as a draft.` };
 }
 
 const updateSchema = contractSchema.extend({ id: z.string().uuid() });
@@ -118,23 +133,46 @@ export async function updateContract(
     return { error: "End date cannot be before the start date." };
   }
 
-  await db
-    .update(contracts)
-    .set({
-      clientId: data.clientId,
-      title: data.title,
-      startDate: data.startDate,
-      endDate: data.endDate || null,
-      billingIntervalMonths: data.billingIntervalMonths,
-      defaultPeriodicFeeUsd: data.defaultPeriodicFee.toFixed(2),
-      laborRateUsd:
-        data.laborRate === "" || data.laborRate === undefined
-          ? null
-          : data.laborRate.toFixed(2),
-      notes: data.notes || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(contracts.id, id));
+  // Prevent changing the client when covered devices are already attached.
+  if (data.clientId !== before.clientId) {
+    const [attached] = await db
+      .select({ id: contractDevices.id })
+      .from(contractDevices)
+      .where(eq(contractDevices.contractId, id))
+      .limit(1);
+    if (attached) {
+      return {
+        error:
+          "Cannot change the contract client while devices are attached. Remove covered devices first.",
+      };
+    }
+  }
+
+  try {
+    await db
+      .update(contracts)
+      .set({
+        clientId: data.clientId,
+        title: data.title,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+        billingIntervalMonths: data.billingIntervalMonths,
+        defaultPeriodicFeeUsd: data.defaultPeriodicFee.toFixed(2),
+        laborRateUsd:
+          data.laborRate === "" || data.laborRate === undefined
+            ? null
+            : data.laborRate.toFixed(2),
+        notes: data.notes || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(contracts.id, id));
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        foreignKey: "Selected client does not exist.",
+      }),
+    };
+  }
 
   await recordAudit({
     actor: user,
@@ -154,39 +192,50 @@ export async function updateContract(
 
 export async function activateContract(id: string): Promise<ActionState> {
   const user = await requirePermission("billing:write");
+  if (!isUuid(id)) return { error: "Invalid contract ID." };
 
-  const [before] = await db
-    .select()
-    .from(contracts)
-    .where(eq(contracts.id, id))
-    .limit(1);
-  if (!before) return { error: "Contract not found." };
-  if (before.status !== "draft") {
-    return { error: "Only draft contracts can be activated." };
+  try {
+    await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ status: contracts.status })
+        .from(contracts)
+        .where(eq(contracts.id, id))
+        .limit(1);
+      if (!before) throw new DomainError("Contract not found.");
+      if (before.status !== "draft") {
+        throw new DomainError("Only draft contracts can be activated.");
+      }
+
+      const covered = await tx
+        .select({ id: contractDevices.id })
+        .from(contractDevices)
+        .where(eq(contractDevices.contractId, id))
+        .limit(1);
+      if (covered.length === 0) {
+        throw new DomainError(
+          "Add at least one covered device before activating the contract.",
+        );
+      }
+
+      const updated = await tx
+        .update(contracts)
+        .set({ status: "active", updatedAt: new Date() })
+        .where(and(eq(contracts.id, id), eq(contracts.status, "draft")))
+        .returning({ id: contracts.id });
+      if (updated.length === 0) {
+        throw new DomainError("Contract status changed concurrently.");
+      }
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
   }
-
-  const covered = await db
-    .select({ id: contractDevices.id })
-    .from(contractDevices)
-    .where(eq(contractDevices.contractId, id))
-    .limit(1);
-  if (covered.length === 0) {
-    return {
-      error: "Add at least one covered device before activating the contract.",
-    };
-  }
-
-  await db
-    .update(contracts)
-    .set({ status: "active", updatedAt: new Date() })
-    .where(eq(contracts.id, id));
 
   await recordAudit({
     actor: user,
     action: "activate",
     entity: "contracts",
     entityId: id,
-    oldValues: { status: before.status },
+    oldValues: { status: "draft" },
     newValues: { status: "active" },
     ipAddress: await clientIp(),
   });
@@ -198,32 +247,34 @@ export async function activateContract(id: string): Promise<ActionState> {
 
 export async function terminateContract(id: string): Promise<ActionState> {
   const user = await requirePermission("billing:write");
+  if (!isUuid(id)) return { error: "Invalid contract ID." };
 
-  const [before] = await db
-    .select()
-    .from(contracts)
-    .where(eq(contracts.id, id))
-    .limit(1);
-  if (!before) return { error: "Contract not found." };
-  if (before.status !== "active") {
-    return { error: "Only active contracts can be terminated." };
-  }
-
-  await db
+  const updated = await db
     .update(contracts)
     .set({
       status: "terminated",
       terminatedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(contracts.id, id));
+    .where(and(eq(contracts.id, id), eq(contracts.status, "active")))
+    .returning({ id: contracts.id });
+
+  if (updated.length === 0) {
+    const [existing] = await db
+      .select({ status: contracts.status })
+      .from(contracts)
+      .where(eq(contracts.id, id))
+      .limit(1);
+    if (!existing) return { error: "Contract not found." };
+    return { error: "Only active contracts can be terminated." };
+  }
 
   await recordAudit({
     actor: user,
     action: "terminate",
     entity: "contracts",
     entityId: id,
-    oldValues: { status: before.status },
+    oldValues: { status: "active" },
     newValues: { status: "terminated" },
     ipAddress: await clientIp(),
   });
@@ -272,25 +323,19 @@ export async function addContractDevice(
     return { error: "That device does not belong to this contract's client." };
   }
 
-  const [existing] = await db
-    .select({ id: contractDevices.id })
-    .from(contractDevices)
-    .where(
-      and(
-        eq(contractDevices.contractId, data.contractId),
-        eq(contractDevices.deviceId, data.deviceId),
-      ),
-    )
-    .limit(1);
-  if (existing) {
-    return { error: "This device is already covered by the contract." };
+  try {
+    await db.insert(contractDevices).values({
+      contractId: data.contractId,
+      deviceId: data.deviceId,
+      periodicFeeUsd: data.periodicFee.toFixed(2),
+    });
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        unique: "This device is already covered by the contract.",
+      }),
+    };
   }
-
-  await db.insert(contractDevices).values({
-    contractId: data.contractId,
-    deviceId: data.deviceId,
-    periodicFeeUsd: data.periodicFee.toFixed(2),
-  });
 
   await recordAudit({
     actor: user,
@@ -312,36 +357,58 @@ export async function removeContractDevice(
   contractDeviceId: string,
 ): Promise<ActionState> {
   const user = await requirePermission("billing:write");
+  if (!isUuid(contractDeviceId)) return { error: "Invalid contract device ID." };
 
-  const [row] = await db
-    .select({
-      id: contractDevices.id,
-      contractId: contractDevices.contractId,
-      deviceId: contractDevices.deviceId,
-      status: contracts.status,
-    })
-    .from(contractDevices)
-    .innerJoin(contracts, eq(contractDevices.contractId, contracts.id))
-    .where(eq(contractDevices.id, contractDeviceId))
-    .limit(1);
-  if (!row) return { error: "Contract device not found." };
-  if (row.status === "terminated") {
-    return { error: "A terminated contract cannot be changed." };
+  let removed: { contractId: string; deviceId: string };
+  try {
+    removed = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({
+          id: contractDevices.id,
+          contractId: contractDevices.contractId,
+          deviceId: contractDevices.deviceId,
+          status: contracts.status,
+        })
+        .from(contractDevices)
+        .innerJoin(contracts, eq(contractDevices.contractId, contracts.id))
+        .where(eq(contractDevices.id, contractDeviceId))
+        .limit(1);
+      if (!row) throw new DomainError("Contract device not found.");
+      if (row.status === "terminated") {
+        throw new DomainError("A terminated contract cannot be changed.");
+      }
+
+      if (row.status === "active") {
+        const [{ total }] = await tx
+          .select({ total: count() })
+          .from(contractDevices)
+          .where(eq(contractDevices.contractId, row.contractId));
+        if (total <= 1) {
+          throw new DomainError(
+            "An active contract must keep at least one covered device. Terminate the contract instead.",
+          );
+        }
+      }
+
+      await tx
+        .delete(contractDevices)
+        .where(eq(contractDevices.id, contractDeviceId));
+
+      return { contractId: row.contractId, deviceId: row.deviceId };
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
   }
-
-  await db
-    .delete(contractDevices)
-    .where(eq(contractDevices.id, contractDeviceId));
 
   await recordAudit({
     actor: user,
     action: "remove_device",
     entity: "contracts",
-    entityId: row.contractId,
-    oldValues: { deviceId: row.deviceId },
+    entityId: removed.contractId,
+    oldValues: { deviceId: removed.deviceId },
     ipAddress: await clientIp(),
   });
 
-  revalidatePath(`/contracts/${row.contractId}`);
+  revalidatePath(`/contracts/${removed.contractId}`);
   return { success: "Device removed from the contract." };
 }

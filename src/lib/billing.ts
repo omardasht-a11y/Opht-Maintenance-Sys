@@ -53,7 +53,7 @@ export type BillableData = {
   defaultLaborRateUsd: string | null;
 };
 
-function addMonths(iso: string, months: number): string {
+export function addMonths(iso: string, months: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   const day = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() + months);
@@ -62,16 +62,91 @@ function addMonths(iso: string, months: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function nextDay(iso: string): string {
+export function nextDay(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 
+export function prevDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Pure period generator for a single covered device.
+ *
+ * A cycle starting on `periodStart` runs until `prevDay(addMonths(periodStart, n))`,
+ * so consecutive cycles align cleanly (e.g. Jan 1–Jan 31, Feb 1–Feb 28, Mar 1–Mar 31)
+ * with zero calendar drift. Periods past `contractEndDate` or not yet elapsed
+ * as of `today` are excluded.
+ */
+export function computeDuePeriods(input: {
+  startDate: string;
+  endDate: string | null;
+  intervalMonths: number;
+  lastBilledEnd: string | null;
+  today: string;
+  maxPeriods?: number;
+}): { periodStart: string; periodEnd: string }[] {
+  const { startDate, endDate, intervalMonths, lastBilledEnd, today } = input;
+  const maxPeriods = input.maxPeriods ?? 60;
+  if (intervalMonths <= 0) return [];
+
+  const cutoff = endDate && endDate < today ? endDate : today;
+  let periodStart =
+    lastBilledEnd && lastBilledEnd >= startDate
+      ? nextDay(lastBilledEnd)
+      : startDate;
+
+  const periods: { periodStart: string; periodEnd: string }[] = [];
+  let guard = 0;
+  while (guard < maxPeriods) {
+    if (periodStart > cutoff) break;
+    const nextCycleStart = addMonths(periodStart, intervalMonths);
+    const periodEnd = prevDay(nextCycleStart);
+    if (periodEnd > cutoff) break;
+
+    periods.push({ periodStart, periodEnd });
+    periodStart = nextCycleStart;
+    guard += 1;
+  }
+  return periods;
+}
+
+/**
+ * Integer-cent invoice total calculator so subtotalUsd + taxUsd === totalUsd
+ * always holds with zero floating-point drift.
+ */
+export function computeInvoiceTotals(
+  lineAmountsCents: number[],
+  taxRatePercent: number,
+): {
+  subtotalCents: number;
+  taxCents: number;
+  totalCents: number;
+  subtotalUsd: string;
+  taxUsd: string;
+  totalUsd: string;
+} {
+  const subtotalCents = lineAmountsCents.reduce((sum, c) => sum + c, 0);
+  const taxCents = Math.round((subtotalCents * taxRatePercent) / 100);
+  const totalCents = subtotalCents + taxCents;
+  return {
+    subtotalCents,
+    taxCents,
+    totalCents,
+    subtotalUsd: (subtotalCents / 100).toFixed(2),
+    taxUsd: (taxCents / 100).toFixed(2),
+    totalUsd: (totalCents / 100).toFixed(2),
+  };
+}
+
 /**
  * Unbilled fee periods for a contract: consecutive intervals from the start
- * date (or the day after the last billed period) up to today, one per covered
- * device. A period is billable once it has fully elapsed.
+ * date (or the day after each device's last billed period) up to today (or the
+ * contract end date), one per covered device.
  */
 export async function dueContractFees(
   contractId: string,
@@ -97,42 +172,44 @@ export async function dueContractFees(
     .where(eq(contractDevices.contractId, contractId));
   if (covered.length === 0) return [];
 
-  // Last billed period end across this contract's devices (non-void invoices
-  // only), whether billed on this contract's invoices or standalone ones.
-  const [lastBilled] = await db
-    .select({ maxEnd: sql<string | null>`max(${invoiceLines.periodEnd})` })
+  const coveredIds = covered.map((d) => d.deviceId);
+
+  // Last billed period end PER DEVICE (non-void invoices only).
+  const lastBilledRows = await db
+    .select({
+      deviceId: invoiceLines.deviceId,
+      maxEnd: sql<string | null>`max(${invoiceLines.periodEnd})`,
+    })
     .from(invoiceLines)
     .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))
     .where(
       and(
         eq(invoiceLines.kind, "contract_fee"),
         ne(invoices.status, "void"),
-        or(
-          eq(invoices.contractId, contractId),
-          and(
-            isNull(invoices.contractId),
-            sql`exists (select 1 from ${contractDevices} cd where cd.contract_id = ${contractId} and cd.device_id = ${invoiceLines.deviceId})`,
-          ),
-        ),
+        inArray(invoiceLines.deviceId, coveredIds),
+        or(eq(invoices.contractId, contractId), isNull(invoices.contractId)),
       ),
-    );
+    )
+    .groupBy(invoiceLines.deviceId);
+
+  const lastEndByDevice = new Map<string, string | null>(
+    lastBilledRows
+      .filter((r) => r.deviceId !== null)
+      .map((r) => [r.deviceId as string, r.maxEnd]),
+  );
 
   const today = todayIso();
   const fees: DueContractFee[] = [];
   for (const device of covered) {
     const deviceLabel = `${device.manufacturer} ${device.model} (S/N ${device.serialNumber})`;
-    let periodStart =
-      lastBilled?.maxEnd && lastBilled.maxEnd >= contract.startDate
-        ? nextDay(lastBilled.maxEnd)
-        : contract.startDate;
-
-    let guard = 0;
-    while (guard < 60) {
-      const periodEnd = addMonths(periodStart, contract.billingIntervalMonths);
-      const endsBeforeToday =
-        new Date(`${periodEnd}T00:00:00Z`).getTime() <=
-        new Date(`${today}T00:00:00Z`).getTime();
-      if (!endsBeforeToday) break;
+    const periods = computeDuePeriods({
+      startDate: contract.startDate,
+      endDate: contract.endDate,
+      intervalMonths: contract.billingIntervalMonths,
+      lastBilledEnd: lastEndByDevice.get(device.deviceId) ?? null,
+      today,
+    });
+    for (const p of periods) {
       fees.push({
         contractId,
         contractNumber: contract.number,
@@ -140,11 +217,9 @@ export async function dueContractFees(
         deviceId: device.deviceId,
         deviceLabel,
         periodicFeeUsd: device.fee,
-        periodStart,
-        periodEnd,
+        periodStart: p.periodStart,
+        periodEnd: p.periodEnd,
       });
-      periodStart = nextDay(periodEnd);
-      guard += 1;
     }
   }
   return fees;
@@ -201,18 +276,30 @@ export async function billableWorkOrders(
 
   const ids = rows.map((r) => r.id);
 
-  const laborRows = await db
-    .select({
-      workOrderId: workOrderEvents.workOrderId,
-      minutes: workOrderEvents.minutes,
-    })
-    .from(workOrderEvents)
-    .where(
-      and(
-        inArray(workOrderEvents.workOrderId, ids),
-        eq(workOrderEvents.eventType, "time_entry"),
+  const [laborRows, partRows, rateByDevice] = await Promise.all([
+    db
+      .select({
+        workOrderId: workOrderEvents.workOrderId,
+        minutes: workOrderEvents.minutes,
+      })
+      .from(workOrderEvents)
+      .where(
+        and(
+          inArray(workOrderEvents.workOrderId, ids),
+          eq(workOrderEvents.eventType, "time_entry"),
+        ),
       ),
-    );
+    db
+      .select({
+        workOrderId: workOrderParts.workOrderId,
+        amount: sql<string>`sum(${workOrderParts.quantity} * ${workOrderParts.unitCostUsd})`,
+      })
+      .from(workOrderParts)
+      .where(inArray(workOrderParts.workOrderId, ids))
+      .groupBy(workOrderParts.workOrderId),
+    contractRatesByDevice(clientId),
+  ]);
+
   const laborByWo = new Map<string, number>();
   for (const row of laborRows) {
     laborByWo.set(
@@ -221,21 +308,9 @@ export async function billableWorkOrders(
     );
   }
 
-  const partRows = await db
-    .select({
-      workOrderId: workOrderParts.workOrderId,
-      amount: sql<string>`sum(${workOrderParts.quantity} * ${workOrderParts.unitCostUsd})`,
-    })
-    .from(workOrderParts)
-    .where(inArray(workOrderParts.workOrderId, ids))
-    .groupBy(workOrderParts.workOrderId);
   const partsByWo = new Map(
     partRows.map((r) => [r.workOrderId, Number(r.amount)]),
   );
-
-  // Labor rate resolution: an active contract covering the device overrides
-  // the default labor rate.
-  const rateByDevice = await contractRatesByDevice(clientId);
 
   return rows.map((row) => {
     const minutes = laborByWo.get(row.id) ?? 0;
@@ -263,11 +338,10 @@ export async function billableData(clientId: string): Promise<BillableData> {
         .where(
           and(eq(contracts.clientId, clientId), eq(contracts.status, "active")),
         );
-      const all: DueContractFee[] = [];
-      for (const c of clientContracts) {
-        all.push(...(await dueContractFees(c.id)));
-      }
-      return all;
+      const nested = await Promise.all(
+        clientContracts.map((c) => dueContractFees(c.id)),
+      );
+      return nested.flat();
     })(),
     db
       .select({ rate: laborRates.hourlyRateUsd })

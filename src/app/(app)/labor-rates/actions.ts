@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { laborRates } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { mapActionError } from "@/lib/db-errors";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -33,21 +34,6 @@ const laborRateSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
 });
 
-/**
- * Exactly one default rate: making a rate the default clears the flag on
- * every other rate in the same transaction.
- */
-async function enforceSingleDefault(preferredId: string | null) {
-  await db.transaction(async (tx) => {
-    if (preferredId) {
-      await tx
-        .update(laborRates)
-        .set({ isDefault: false })
-        .where(and(ne(laborRates.id, preferredId), eq(laborRates.isDefault, true)));
-    }
-  });
-}
-
 export async function createLaborRate(
   _prev: ActionState,
   formData: FormData,
@@ -60,26 +46,40 @@ export async function createLaborRate(
   }
   const data = parsed.data;
 
-  const [created] = await db
-    .insert(laborRates)
-    .values({
-      name: data.name,
-      hourlyRateUsd: data.hourlyRate.toFixed(2),
-      isDefault: data.isDefault,
-      active: data.active,
-      notes: data.notes || null,
-    })
-    .returning({ id: laborRates.id });
-
-  if (data.isDefault) {
-    await enforceSingleDefault(created.id);
+  let createdId: string;
+  try {
+    createdId = await db.transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx
+          .update(laborRates)
+          .set({ isDefault: false })
+          .where(eq(laborRates.isDefault, true));
+      }
+      const [created] = await tx
+        .insert(laborRates)
+        .values({
+          name: data.name,
+          hourlyRateUsd: data.hourlyRate.toFixed(2),
+          isDefault: data.isDefault,
+          active: data.active,
+          notes: data.notes || null,
+        })
+        .returning({ id: laborRates.id });
+      return created.id;
+    });
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        unique: "A labor rate with this name already exists.",
+      }),
+    };
   }
 
   await recordAudit({
     actor: user,
     action: "create",
     entity: "labor_rates",
-    entityId: created.id,
+    entityId: createdId,
     newValues: scrub(data),
     ipAddress: await clientIp(),
   });
@@ -109,40 +109,54 @@ export async function updateLaborRate(
     .limit(1);
   if (!before) return { error: "Labor rate not found." };
 
-  await db
-    .update(laborRates)
-    .set({
-      name: data.name,
-      hourlyRateUsd: data.hourlyRate.toFixed(2),
-      isDefault: data.isDefault,
-      active: data.active,
-      notes: data.notes || null,
-    })
-    .where(eq(laborRates.id, id));
-
-  if (data.isDefault) {
-    await enforceSingleDefault(id);
-  } else {
-    // Never leave the table without a default: if this was the default and
-    // is no longer, promote the first active rate instead.
-    const [anyDefault] = await db
-      .select({ id: laborRates.id })
-      .from(laborRates)
-      .where(eq(laborRates.isDefault, true))
-      .limit(1);
-    if (!anyDefault) {
-      const [firstActive] = await db
-        .select({ id: laborRates.id })
-        .from(laborRates)
-        .where(eq(laborRates.active, true))
-        .limit(1);
-      if (firstActive) {
-        await db
+  try {
+    await db.transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx
           .update(laborRates)
-          .set({ isDefault: true })
-          .where(eq(laborRates.id, firstActive.id));
+          .set({ isDefault: false })
+          .where(and(ne(laborRates.id, id), eq(laborRates.isDefault, true)));
       }
-    }
+
+      await tx
+        .update(laborRates)
+        .set({
+          name: data.name,
+          hourlyRateUsd: data.hourlyRate.toFixed(2),
+          isDefault: data.isDefault,
+          active: data.active,
+          notes: data.notes || null,
+          updatedAt: new Date(),
+        })
+        .where(eq(laborRates.id, id));
+
+      if (!data.isDefault) {
+        const [anyDefault] = await tx
+          .select({ id: laborRates.id })
+          .from(laborRates)
+          .where(eq(laborRates.isDefault, true))
+          .limit(1);
+        if (!anyDefault) {
+          const [firstActive] = await tx
+            .select({ id: laborRates.id })
+            .from(laborRates)
+            .where(eq(laborRates.active, true))
+            .limit(1);
+          if (firstActive) {
+            await tx
+              .update(laborRates)
+              .set({ isDefault: true })
+              .where(eq(laborRates.id, firstActive.id));
+          }
+        }
+      }
+    });
+  } catch (error) {
+    return {
+      error: mapActionError(error, {
+        unique: "A labor rate with this name already exists.",
+      }),
+    };
   }
 
   await recordAudit({

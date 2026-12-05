@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { syncLog } from "@/db/schema";
 import {
@@ -21,16 +21,21 @@ import type { ActionState } from "@/lib/form-state";
  * The ops are applied by calling the very same server actions the online
  * forms use, so permission checks, state-machine rules, checklist
  * enforcement, stock consumption and audit logging cannot drift between the
- * online and offline paths. The only additions here are payload validation
- * and idempotency: each clientOpId is applied at most once, recorded in
- * sync_log, and replayed requests come back as "duplicate".
+ * online and offline paths.
+ *
+ * Idempotency is enforced atomically: we claim `client_op_id` in `sync_log`
+ * with `ON CONFLICT DO NOTHING` before running the action so two concurrent
+ * flushes of the same op can never execute the mutation twice.
  */
 
-function toFormData(data: Record<string, unknown>): FormData {
+export function toFormData(data: Record<string, unknown>): FormData {
   const formData = new FormData();
   for (const [key, value] of Object.entries(data)) {
     if (value !== undefined && value !== null) {
-      formData.set(key, String(value));
+      // Work-order server actions validate the target work order as `id`,
+      // while offline sync ops store it as `workOrderId`.
+      const targetKey = key === "workOrderId" ? "id" : key;
+      formData.set(targetKey, String(value));
     }
   }
   return formData;
@@ -78,14 +83,36 @@ export async function replayOps(
   const results: SyncResult[] = [];
 
   for (const op of ops) {
-    // Idempotency first: a retry of an already-recorded op returns the
-    // recorded outcome instead of touching business tables again.
-    const [previous] = await db
-      .select()
-      .from(syncLog)
-      .where(eq(syncLog.clientOpId, op.clientOpId))
-      .limit(1);
-    if (previous) {
+    const entityId =
+      typeof op.payload.workOrderId === "string" ? op.payload.workOrderId : null;
+
+    // Atomically claim the clientOpId before running the business action.
+    const claimed = await db
+      .insert(syncLog)
+      .values({
+        clientOpId: op.clientOpId,
+        opType: op.type,
+        entityId,
+        result: "pending",
+        error: null,
+        actorUserId,
+      })
+      .onConflictDoNothing({ target: syncLog.clientOpId })
+      .returning({ clientOpId: syncLog.clientOpId });
+
+    if (claimed.length === 0) {
+      // Another request already claimed or finished this op.
+      const [previous] = await db
+        .select()
+        .from(syncLog)
+        .where(eq(syncLog.clientOpId, op.clientOpId))
+        .limit(1);
+
+      if (!previous || previous.result === "pending") {
+        // Still in-flight elsewhere: stop and let the client retry shortly.
+        return { results, failedAt: op.clientOpId };
+      }
+
       results.push(
         previous.result === "applied"
           ? { clientOpId: op.clientOpId, status: "duplicate" }
@@ -101,24 +128,38 @@ export async function replayOps(
     let result: SyncResult;
     try {
       result = await applyOp(op);
-    } catch {
-      // Unexpected failure (database, session): stop the batch and let the
-      // client retry later; applied ops are already idempotency-safe.
-      return {
-        results,
-        failedAt: op.clientOpId,
-      };
+    } catch (error) {
+      // Authorization errors are terminal; transient DB/network errors release
+      // the pending claim so the client can safely retry later.
+      if (error instanceof Error && error.message.startsWith("Forbidden")) {
+        result = {
+          clientOpId: op.clientOpId,
+          status: "rejected",
+          error: error.message,
+        };
+      } else {
+        await db
+          .delete(syncLog)
+          .where(
+            and(
+              eq(syncLog.clientOpId, op.clientOpId),
+              eq(syncLog.result, "pending"),
+            ),
+          );
+        return {
+          results,
+          failedAt: op.clientOpId,
+        };
+      }
     }
 
-    await db.insert(syncLog).values({
-      clientOpId: op.clientOpId,
-      opType: op.type,
-      entityId:
-        typeof op.payload.workOrderId === "string" ? op.payload.workOrderId : null,
-      result: result.status === "applied" ? "applied" : "rejected",
-      error: result.error ?? null,
-      actorUserId,
-    });
+    await db
+      .update(syncLog)
+      .set({
+        result: result.status === "applied" ? "applied" : "rejected",
+        error: result.error ?? null,
+      })
+      .where(eq(syncLog.clientOpId, op.clientOpId));
 
     results.push(result);
   }
