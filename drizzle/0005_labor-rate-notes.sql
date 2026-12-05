@@ -1,0 +1,1 @@
+ALTER TABLE "labor_rates" ADD COLUMN "notes" text;
