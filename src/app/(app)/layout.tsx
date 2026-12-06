@@ -15,18 +15,21 @@ export default async function AppLayout({
 
   const groups: ShellNavGroup[] = [
     {
-      label: "Overview",
+      label: "Dashboard",
+      icon: "dashboard",
       links: [{ href: "/", label: "Dashboard", icon: "dashboard" }],
     },
     {
-      label: "Field Operations",
+      label: "Operations",
+      icon: "work_orders",
       links: [
         { href: "/work-orders", label: "Work orders", icon: "work_orders" },
         { href: "/tickets", label: "Client tickets", icon: "tickets" },
       ],
     },
     {
-      label: "Equipment Registry",
+      label: "Registry",
+      icon: "devices",
       links: [
         { href: "/clients", label: "Clients", icon: "clients" },
         { href: "/sites", label: "Sites", icon: "sites" },
@@ -36,7 +39,8 @@ export default async function AppLayout({
       ],
     },
     {
-      label: "Maintenance & Calibration",
+      label: "Maintenance",
+      icon: "calibrations",
       links: [
         { href: "/pm", label: "PM schedule", icon: "pm" },
         { href: "/pm-plans", label: "PM plans", icon: "pm_plans" },
@@ -51,6 +55,7 @@ export default async function AppLayout({
     },
     {
       label: "Spare Parts",
+      icon: "parts",
       links: [
         { href: "/parts", label: "Parts catalog", icon: "parts" },
         { href: "/stock", label: "Stock & movements", icon: "stock" },
@@ -62,6 +67,7 @@ export default async function AppLayout({
   if (can(user.role, "billing:read")) {
     groups.push({
       label: "Billing",
+      icon: "invoices",
       links: [
         { href: "/contracts", label: "Contracts", icon: "contracts" },
         { href: "/invoices", label: "Invoices", icon: "invoices" },
@@ -87,7 +93,7 @@ export default async function AppLayout({
       : []),
   ];
   if (adminLinks.length > 0) {
-    groups.push({ label: "Administration", links: adminLinks });
+    groups.push({ label: "Admin", icon: "settings", links: adminLinks });
   }
 
   return (

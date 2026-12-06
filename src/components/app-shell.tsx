@@ -32,6 +32,8 @@ import {
   Menu,
   X,
   Plus,
+  ChevronRight,
+  ChevronDown,
 } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { DirectionToggle } from "@/components/ui/direction-toggle";
@@ -97,6 +99,7 @@ export type ShellNavLink = {
 
 export type ShellNavGroup = {
   label: string;
+  icon?: NavIconName;
   links: ShellNavLink[];
 };
 
@@ -138,6 +141,10 @@ export function AppShell({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
+  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     const saved = window.localStorage.getItem(COLLAPSE_KEY);
@@ -146,6 +153,7 @@ export function AppShell({
 
   useEffect(() => {
     setMobileOpen(false);
+    setHoveredGroup(null);
   }, [pathname]);
 
   function toggleCollapsed() {
@@ -156,7 +164,6 @@ export function AppShell({
     });
   }
 
-  // Derive current page label for top bar breadcrumb
   const activeLink = groups
     .flatMap((g) => g.links)
     .find((l) => isActive(pathname, l.href));
@@ -167,7 +174,7 @@ export function AppShell({
     ? "bg-[#0B2545] text-slate-200 border-e border-[#13315C]"
     : "bg-white text-slate-700 border-e border-slate-200";
 
-  function renderNavContent(isCompact: boolean) {
+  function renderDesktopSidebar(isCompact: boolean) {
     return (
       <div className="flex h-full flex-col">
         {/* Brand header */}
@@ -223,71 +230,167 @@ export function AppShell({
           </div>
         )}
 
-        {/* Grouped navigation */}
+        {/* Compact Category Navigation with Hover Sub-Category Flyouts */}
         <nav
           aria-label="Sidebar navigation"
-          className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+          className="flex-1 space-y-1 px-3 py-4"
         >
-          {groups.map((group) => (
-            <div key={group.label}>
-              {!isCompact && (
-                <p
-                  className={`mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider ${
-                    isNavy ? "text-slate-400" : "text-slate-400"
+          {groups.map((group) => {
+            const singleLink = group.links.length === 1 ? group.links[0] : null;
+            const groupIconName = group.icon ?? group.links[0]?.icon ?? "dashboard";
+            const GroupIcon = ICONS[groupIconName];
+            const groupActive = group.links.some((l) => isActive(pathname, l.href));
+            const isHovered = hoveredGroup === group.label;
+
+            if (singleLink) {
+              return (
+                <div key={group.label} className="relative">
+                  <Link
+                    href={singleLink.href}
+                    title={isCompact ? singleLink.label : undefined}
+                    className={`group relative flex min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      isCompact ? "justify-center px-0" : ""
+                    } ${
+                      groupActive
+                        ? isNavy
+                          ? "bg-[#13315C] text-white"
+                          : "bg-teal-50/90 text-[#0B2545]"
+                        : isNavy
+                          ? "text-slate-300 hover:bg-white/5 hover:text-white"
+                          : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                    }`}
+                  >
+                    {groupActive && (
+                      <span
+                        className={`absolute inset-y-2 start-0 w-[3px] rounded-full ${
+                          isNavy ? "bg-[#2DD4BF]" : "bg-[#0F766E]"
+                        }`}
+                      />
+                    )}
+                    <GroupIcon
+                      className={`h-4 w-4 shrink-0 ${
+                        groupActive
+                          ? isNavy
+                            ? "text-[#2DD4BF]"
+                            : "text-[#0F766E]"
+                          : isNavy
+                            ? "text-slate-400 group-hover:text-slate-200"
+                            : "text-slate-400 group-hover:text-slate-700"
+                      }`}
+                    />
+                    {!isCompact && (
+                      <span className="truncate">{singleLink.label}</span>
+                    )}
+                  </Link>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={group.label}
+                className="relative"
+                onMouseEnter={() => setHoveredGroup(group.label)}
+                onMouseLeave={() => setHoveredGroup(null)}
+              >
+                <button
+                  type="button"
+                  aria-haspopup="true"
+                  aria-expanded={isHovered}
+                  onClick={() =>
+                    setHoveredGroup((prev) =>
+                      prev === group.label ? null : group.label,
+                    )
+                  }
+                  title={isCompact ? group.label : undefined}
+                  className={`group relative flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                    isCompact ? "justify-center px-0" : "justify-between"
+                  } ${
+                    groupActive || isHovered
+                      ? isNavy
+                        ? "bg-[#13315C] text-white"
+                        : "bg-teal-50/90 text-[#0B2545]"
+                      : isNavy
+                        ? "text-slate-300 hover:bg-white/5 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
                   }`}
                 >
-                  {group.label}
-                </p>
-              )}
-              <ul className="space-y-0.5">
-                {group.links.map((link) => {
-                  const Icon = ICONS[link.icon];
-                  const active = isActive(pathname, link.href);
-                  return (
-                    <li key={link.href}>
-                      <Link
-                        href={link.href}
-                        title={isCompact ? link.label : undefined}
-                        className={`group relative flex min-h-[38px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
-                          isCompact ? "justify-center px-0" : ""
-                        } ${
-                          active
-                            ? isNavy
-                              ? "bg-[#13315C] text-white"
-                              : "bg-teal-50/90 text-[#0B2545]"
-                            : isNavy
-                              ? "text-slate-300 hover:bg-white/5 hover:text-white"
-                              : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
-                        }`}
-                      >
-                        {active && (
-                          <span
-                            className={`absolute inset-y-1.5 start-0 w-[3px] rounded-full ${
-                              isNavy ? "bg-[#2DD4BF]" : "bg-[#0F766E]"
-                            }`}
-                          />
-                        )}
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            active
-                              ? isNavy
-                                ? "text-[#2DD4BF]"
-                                : "text-[#0F766E]"
-                              : isNavy
-                                ? "text-slate-400 group-hover:text-slate-200"
-                                : "text-slate-400 group-hover:text-slate-700"
-                          }`}
-                        />
-                        {!isCompact && (
-                          <span className="truncate">{link.label}</span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+                  {groupActive && (
+                    <span
+                      className={`absolute inset-y-2 start-0 w-[3px] rounded-full ${
+                        isNavy ? "bg-[#2DD4BF]" : "bg-[#0F766E]"
+                      }`}
+                    />
+                  )}
+                  <span className="flex min-w-0 items-center gap-3">
+                    <GroupIcon
+                      className={`h-4 w-4 shrink-0 ${
+                        groupActive || isHovered
+                          ? isNavy
+                            ? "text-[#2DD4BF]"
+                            : "text-[#0F766E]"
+                          : isNavy
+                            ? "text-slate-400 group-hover:text-slate-200"
+                            : "text-slate-400 group-hover:text-slate-700"
+                      }`}
+                    />
+                    {!isCompact && (
+                      <span className="truncate">{group.label}</span>
+                    )}
+                  </span>
+                  {!isCompact && (
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform rtl:rotate-180 ${
+                        isHovered
+                          ? isNavy
+                            ? "translate-x-0.5 text-teal-300"
+                            : "translate-x-0.5 text-[#0F766E]"
+                          : "text-slate-400/80"
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {/* Hover Flyout Sub-Category Panel (with invisible ps-2 bridge) */}
+                {isHovered && (
+                  <div className="absolute start-full top-0 z-50 w-60 ps-2">
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg ring-1 ring-slate-900/5">
+                      <div className="border-b border-slate-100 px-3.5 py-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          {group.label}
+                        </p>
+                      </div>
+                      <ul className="p-1.5 space-y-0.5">
+                        {group.links.map((link) => {
+                          const SubIcon = ICONS[link.icon];
+                          const active = isActive(pathname, link.href);
+                          return (
+                            <li key={link.href}>
+                              <Link
+                                href={link.href}
+                                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+                                  active
+                                    ? "bg-teal-50 text-[#0B2545]"
+                                    : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                                }`}
+                              >
+                                <SubIcon
+                                  className={`h-4 w-4 shrink-0 ${
+                                    active ? "text-[#0F766E]" : "text-slate-400"
+                                  }`}
+                                />
+                                <span className="truncate">{link.label}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         {/* Collapse toggle (desktop only) */}
@@ -313,7 +416,7 @@ export function AppShell({
             ) : (
               <>
                 <PanelLeftClose className="h-4 w-4 rtl:rotate-180" />
-                <span>Collapse sidebar</span>
+                <span>Minimize sidebar</span>
               </>
             )}
           </button>
@@ -322,15 +425,151 @@ export function AppShell({
     );
   }
 
+  function renderMobileDrawerContent() {
+    return (
+      <div className="flex h-full flex-col">
+        <div
+          className={`flex h-16 shrink-0 items-center gap-3 px-4 ${
+            isNavy ? "border-b border-white/10" : "border-b border-slate-200/80"
+          }`}
+        >
+          <BrandMark
+            variant={isNavy ? "light" : "dark"}
+            className="h-8 w-8 shrink-0"
+          />
+          <div className="min-w-0">
+            <div
+              className={`truncate text-sm font-semibold ${
+                isNavy ? "text-white" : "text-slate-900"
+              }`}
+            >
+              Opht Maintenance
+            </div>
+            <div
+              className={`truncate text-[11px] font-medium ${
+                isNavy ? "text-teal-300/90" : "text-[#0F766E]"
+              }`}
+            >
+              {brandSubtitle}
+            </div>
+          </div>
+        </div>
+
+        {quickAction && (
+          <div className="px-3 pt-4">
+            <Link
+              href={quickAction.href}
+              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium ${
+                isNavy
+                  ? "bg-[#0F766E] text-white hover:bg-[#115E59]"
+                  : "bg-[#0B2545] text-white hover:bg-[#13315C]"
+              }`}
+            >
+              <Plus className="h-4 w-4" />
+              <span>{quickAction.label}</span>
+            </Link>
+          </div>
+        )}
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {groups.map((group) => {
+            const singleLink = group.links.length === 1 ? group.links[0] : null;
+            const GroupIcon = ICONS[group.icon ?? group.links[0]?.icon ?? "dashboard"];
+            const groupActive = group.links.some((l) => isActive(pathname, l.href));
+            const open = expandedMobileGroup === group.label || groupActive;
+
+            if (singleLink) {
+              return (
+                <Link
+                  key={group.label}
+                  href={singleLink.href}
+                  className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+                    groupActive
+                      ? isNavy
+                        ? "bg-[#13315C] text-white"
+                        : "bg-teal-50 text-[#0B2545]"
+                      : isNavy
+                        ? "text-slate-200 hover:bg-white/5"
+                        : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <GroupIcon className="h-4 w-4 shrink-0 text-[#2DD4BF]" />
+                  <span>{singleLink.label}</span>
+                </Link>
+              );
+            }
+
+            return (
+              <div key={group.label}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedMobileGroup((prev) =>
+                      prev === group.label ? null : group.label,
+                    )
+                  }
+                  className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
+                    groupActive
+                      ? isNavy
+                        ? "bg-[#13315C] text-white"
+                        : "bg-teal-50 text-[#0B2545]"
+                      : isNavy
+                        ? "text-slate-200 hover:bg-white/5"
+                        : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <GroupIcon className="h-4 w-4 shrink-0 text-teal-400" />
+                    <span>{group.label}</span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform ${
+                      open ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {open && (
+                  <ul className="mt-1 space-y-0.5 ps-7">
+                    {group.links.map((link) => {
+                      const active = isActive(pathname, link.href);
+                      return (
+                        <li key={link.href}>
+                          <Link
+                            href={link.href}
+                            className={`block rounded-lg px-3 py-2 text-sm ${
+                              active
+                                ? isNavy
+                                  ? "font-medium text-teal-300"
+                                  : "font-medium text-[#0F766E]"
+                                : isNavy
+                                  ? "text-slate-300 hover:text-white"
+                                  : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            {link.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-[100dvh] bg-[var(--bg-canvas)]">
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar (overflow-visible so hover flyouts render cleanly) */}
       <aside
-        className={`sticky top-0 hidden h-[100dvh] shrink-0 transition-[width] duration-200 lg:block ${sidebarClasses} ${
-          collapsed ? "w-[72px]" : "w-[260px]"
+        className={`sticky top-0 z-40 hidden h-[100dvh] shrink-0 overflow-visible transition-[width] duration-200 lg:block ${sidebarClasses} ${
+          collapsed ? "w-[72px]" : "w-[236px]"
         }`}
       >
-        {renderNavContent(collapsed)}
+        {renderDesktopSidebar(collapsed)}
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
@@ -356,7 +595,7 @@ export function AppShell({
             >
               <X className="h-5 w-5" />
             </button>
-            {renderNavContent(false)}
+            {renderMobileDrawerContent()}
           </aside>
         </div>
       )}

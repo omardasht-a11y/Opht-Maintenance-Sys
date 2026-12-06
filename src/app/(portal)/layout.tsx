@@ -3,18 +3,37 @@ import { AppShell, type ShellNavGroup } from "@/components/app-shell";
 
 const GROUPS: ShellNavGroup[] = [
   {
-    label: "Client Portal",
+    label: "Overview",
+    icon: "dashboard",
+    links: [{ href: "/portal", label: "Overview", icon: "dashboard" }],
+  },
+  {
+    label: "Our devices",
+    icon: "devices",
+    links: [{ href: "/portal/devices", label: "Our devices", icon: "devices" }],
+  },
+  {
+    label: "Service history",
+    icon: "work_orders",
     links: [
-      { href: "/portal", label: "Overview", icon: "dashboard" },
-      { href: "/portal/devices", label: "Our devices", icon: "devices" },
       {
         href: "/portal/work-orders",
         label: "Service history",
         icon: "work_orders",
       },
-      { href: "/portal/tickets", label: "Support tickets", icon: "tickets" },
-      { href: "/portal/invoices", label: "Invoices", icon: "invoices" },
     ],
+  },
+  {
+    label: "Support tickets",
+    icon: "tickets",
+    links: [
+      { href: "/portal/tickets", label: "Support tickets", icon: "tickets" },
+    ],
+  },
+  {
+    label: "Invoices",
+    icon: "invoices",
+    links: [{ href: "/portal/invoices", label: "Invoices", icon: "invoices" }],
   },
 ];
 
