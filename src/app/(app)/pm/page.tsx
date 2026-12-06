@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { CalendarClock } from "lucide-react";
 import { db } from "@/db";
 import {
   pmSchedules,
@@ -19,6 +20,9 @@ import {
   PM_SCHEDULE_STATUS_LABELS,
   type PmScheduleStatus,
 } from "@/lib/pm";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 const STATUS_FILTERS: (PmScheduleStatus | "all")[] = [
   "all",
@@ -28,21 +32,6 @@ const STATUS_FILTERS: (PmScheduleStatus | "all")[] = [
   "in_progress",
   "completed",
 ];
-
-function statusBadge(status: PmScheduleStatus) {
-  const classes: Record<PmScheduleStatus, string> = {
-    scheduled: "bg-gray-100 text-gray-600",
-    due: "bg-amber-50 text-amber-700",
-    overdue: "bg-red-50 text-red-700",
-    in_progress: "bg-blue-50 text-blue-700",
-    completed: "bg-green-50 text-green-700",
-  };
-  return (
-    <span className={`rounded px-2 py-0.5 text-xs ${classes[status]}`}>
-      {PM_SCHEDULE_STATUS_LABELS[status]}
-    </span>
-  );
-}
 
 export default async function PmSchedulePage({
   searchParams,
@@ -96,92 +85,110 @@ export default async function PmSchedulePage({
       : enriched.filter((row) => row.derived === activeFilter);
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">PM schedule</h1>
-        <div className="flex gap-2 text-sm">
-          {STATUS_FILTERS.map((filter) => (
-            <Link
-              key={filter}
-              href={filter === "all" ? "/pm" : `/pm?status=${filter}`}
-              className={
-                filter === activeFilter
-                  ? "rounded bg-gray-900 px-2 py-1 text-xs text-white"
-                  : "rounded bg-gray-100 px-2 py-1 text-xs text-gray-600 hover:bg-gray-200"
-              }
-            >
-              {filter === "all" ? "All" : PM_SCHEDULE_STATUS_LABELS[filter]}
-            </Link>
-          ))}
-        </div>
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Occurrences are generated from PM plans. When a preventive work order is
-        closed, the next occurrence is scheduled automatically.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="PM schedule"
+        description="Occurrences are generated from PM plans. Closing a preventive work order schedules the next occurrence automatically."
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Due</th>
-              <th className="px-4 py-3 font-medium">Client / site</th>
-              <th className="px-4 py-3 font-medium">Device</th>
-              <th className="px-4 py-3 font-medium">Template</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Work order</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 text-gray-900">{row.dueDate}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.clientName} / {row.siteName}
-                </td>
-                <td className="px-4 py-3 text-gray-900">
-                  {row.manufacturer} {row.model}
-                  <span className="ml-2 text-xs text-gray-400">
-                    S/N {row.deviceSerial}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.templateName} (v{row.templateVersion})
-                </td>
-                <td className="px-4 py-3">{statusBadge(row.derived)}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.workOrderId ? (
-                    <Link
-                      href={`/work-orders/${row.workOrderId}`}
-                      className="text-gray-900 underline hover:text-gray-600"
-                    >
-                      {row.workOrderNumber}
-                    </Link>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {can(user.role, "devices:write") &&
-                    !row.workOrderId &&
-                    (row.derived === "due" || row.derived === "overdue") &&
-                    row.deviceStatus === "in_service" && (
-                      <GeneratePmButton scheduleId={row.id} />
-                    )}
-                </td>
-              </tr>
-            ))}
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No occurrences here. Create a PM plan to start scheduling.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      {/* Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        {STATUS_FILTERS.map((filter) => (
+          <Link
+            key={filter}
+            href={filter === "all" ? "/pm" : `/pm?status=${filter}`}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              filter === activeFilter
+                ? "bg-[#0B2545] text-white shadow-xs"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            }`}
+          >
+            {filter === "all" ? "All" : PM_SCHEDULE_STATUS_LABELS[filter]}
+          </Link>
+        ))}
       </div>
+
+      <Card>
+        {visible.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Due</th>
+                  <th className="px-5 py-3 text-start">Client / site</th>
+                  <th className="px-5 py-3 text-start">Device</th>
+                  <th className="px-5 py-3 text-start">Template</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-slate-900">
+                      {row.dueDate}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      <span className="font-medium text-slate-800">
+                        {row.clientName}
+                      </span>
+                      <span className="mx-1.5 text-slate-400">·</span>
+                      {row.siteName}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-slate-900">
+                        {row.manufacturer} {row.model}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500">
+                        S/N {row.deviceSerial}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      {row.templateName}{" "}
+                      <span className="font-mono text-xs text-slate-400">
+                        v{row.templateVersion}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={PM_SCHEDULE_STATUS_LABELS[row.derived]}
+                        tone={statusTone(row.derived)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      {row.workOrderId ? (
+                        <Link
+                          href={`/work-orders/${row.workOrderId}`}
+                          className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E]"
+                        >
+                          {row.workOrderNumber}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-end">
+                      {can(user.role, "devices:write") &&
+                        !row.workOrderId &&
+                        (row.derived === "due" || row.derived === "overdue") &&
+                        row.deviceStatus === "in_service" && (
+                          <GeneratePmButton scheduleId={row.id} />
+                        )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<CalendarClock className="h-5 w-5" />}
+            title="No PM occurrences found"
+            description="Create a PM plan for a device model to start automatic scheduling."
+          />
+        )}
+      </Card>
     </div>
   );
 }

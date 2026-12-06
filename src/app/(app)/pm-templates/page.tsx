@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
+import { FileCheck2, Plus } from "lucide-react";
 import { db } from "@/db";
 import { pmTemplates } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { DEVICE_CATEGORY_LABELS } from "@/lib/labels";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function PmTemplatesPage() {
   const user = await requirePermission("devices:read");
@@ -23,76 +27,90 @@ export default async function PmTemplatesPage() {
     .orderBy(asc(pmTemplates.name));
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">PM templates</h1>
-        {can(user.role, "devices:write") && (
-          <Link href="/pm-templates/new" className={buttonClass}>
-            Add template
-          </Link>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Curated preventive-maintenance checklists per device category. Editing a
-        template creates a new version; completed checklists keep the version
-        they were executed against.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="PM templates"
+        description="Document-controlled preventive maintenance checklists. Every edit increments the template version."
+        actions={
+          can(user.role, "devices:write") ? (
+            <Link href="/pm-templates/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              Add template
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 font-medium">Version</th>
-              <th className="px-4 py-3 font-medium">Items</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">{row.name}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {DEVICE_CATEGORY_LABELS[row.deviceCategory]}
-                </td>
-                <td className="px-4 py-3 text-gray-600">v{row.version}</td>
-                <td className="px-4 py-3 text-gray-600">{row.itemCount}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={
-                      row.active
-                        ? "rounded bg-green-50 px-2 py-0.5 text-xs text-green-700"
-                        : "rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500"
-                    }
-                  >
-                    {row.active ? "Active" : "Retired"}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {can(user.role, "devices:write") && (
-                    <Link
-                      href={`/pm-templates/${row.id}/edit`}
-                      className="text-sm text-gray-900 underline hover:text-gray-600"
-                    >
-                      Edit
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No PM templates yet. Create one per device category you
-                  service.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Template name</th>
+                  <th className="px-5 py-3 text-start">Category</th>
+                  <th className="px-5 py-3 text-start">Version</th>
+                  <th className="px-5 py-3 text-start">Items</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={DEVICE_CATEGORY_LABELS[row.deviceCategory]}
+                        tone="teal"
+                        dot={false}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      v{row.version}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.itemCount}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={row.active ? "Active" : "Inactive"}
+                        tone={row.active ? "success" : "neutral"}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 text-end">
+                      {can(user.role, "devices:write") && (
+                        <Link
+                          href={`/pm-templates/${row.id}/edit`}
+                          className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                        >
+                          Edit
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<FileCheck2 className="h-5 w-5" />}
+            title="No PM templates yet"
+            description="Create a versioned checklist template for your ophthalmic device categories."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/pm-templates/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Add template
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
     </div>
   );
 }

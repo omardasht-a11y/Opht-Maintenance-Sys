@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
+import { Boxes, Package, Plus } from "lucide-react";
 import { db } from "@/db";
 import { parts } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
-import { buttonClass } from "@/lib/form-state";
+import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -38,94 +42,115 @@ export default async function PartsPage({
 
   const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
-
   const lowStockCount = rows.filter((r) => r.totalOnHand <= r.minStock).length;
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Parts</h1>
-        <div className="flex gap-2">
-          <Link href="/stock" className="text-sm text-gray-600 underline hover:text-gray-900 self-center">
-            Stock &amp; movements
-          </Link>
-          {can(user.role, "devices:write") && (
-            <Link href="/parts/new" className={buttonClass}>
-              Add part
+    <div className="space-y-5">
+      <PageHeader
+        title="Parts catalog"
+        description={
+          lowStockCount > 0
+            ? `Spare parts and consumables tracked across warehouse and field vans. ${lowStockCount} part${lowStockCount === 1 ? "" : "s"} on this page at or below reorder point.`
+            : "Spare parts and consumables tracked across warehouse and field vans."
+        }
+        actions={
+          <>
+            <Link href="/stock" className={buttonSecondaryClass}>
+              <Boxes className="h-4 w-4 text-[#0F766E]" />
+              Stock &amp; movements
             </Link>
-          )}
-        </div>
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Spare-parts catalog. Stock lives at locations (warehouse and vans) and
-        is tracked in an append-only movement ledger; work orders consume from
-        a location when a catalog part is added.
-        {lowStockCount > 0 && (
-          <span className="ml-1 font-medium text-amber-700">
-            {lowStockCount} part{lowStockCount === 1 ? "" : "s"} at or below
-            minimum stock.
-          </span>
-        )}
-      </p>
-
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Part number</th>
-              <th className="px-4 py-3 font-medium">Manufacturer</th>
-              <th className="px-4 py-3 font-medium">Unit cost</th>
-              <th className="px-4 py-3 font-medium">On hand</th>
-              <th className="px-4 py-3 font-medium">Min</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const low = row.totalOnHand <= row.minStock;
-              return (
-                <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                  <td className="px-4 py-3 font-medium text-gray-900">
-                    {row.name}
-                    {low && (
-                      <span className="ml-2 rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-700">
-                        Low stock
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{row.partNumber}</td>
-                  <td className="px-4 py-3 text-gray-600">{row.manufacturer ?? "—"}</td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {row.unitCostUsd ? `${row.unitCostUsd} USD` : "—"}
-                  </td>
-                  <td className={low ? "px-4 py-3 font-medium text-amber-700" : "px-4 py-3 text-gray-600"}>
-                    {row.totalOnHand}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{row.minStock}</td>
-                  <td className="px-4 py-3 text-right">
-                    {can(user.role, "devices:write") && (
-                      <Link
-                        href={`/parts/${row.id}/edit`}
-                        className="text-sm text-gray-900 underline hover:text-gray-600"
-                      >
-                        Edit
-                      </Link>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No parts in the catalog yet.
-                </td>
-              </tr>
+            {can(user.role, "devices:write") && (
+              <Link href="/parts/new" className={buttonClass}>
+                <Plus className="h-4 w-4" />
+                Add part
+              </Link>
             )}
-          </tbody>
-        </table>
-      </div>
+          </>
+        }
+      />
+
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Part</th>
+                  <th className="px-5 py-3 text-start">Part number</th>
+                  <th className="px-5 py-3 text-start">Manufacturer</th>
+                  <th className="px-5 py-3 text-start">Unit cost</th>
+                  <th className="px-5 py-3 text-start">On hand</th>
+                  <th className="px-5 py-3 text-start">Min</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => {
+                  const low = row.totalOnHand <= row.minStock;
+                  return (
+                    <tr key={row.id} className="transition hover:bg-slate-50/70">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-900">
+                            {row.name}
+                          </span>
+                          {low && (
+                            <StatusBadge label="Low stock" tone="warning" />
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                        {row.partNumber}
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-600">
+                        {row.manufacturer ?? "—"}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                        {row.unitCostUsd ? `${row.unitCostUsd} USD` : "—"}
+                      </td>
+                      <td
+                        className={`px-5 py-3.5 font-mono text-xs font-semibold ${
+                          low ? "text-amber-700" : "text-slate-800"
+                        }`}
+                      >
+                        {row.totalOnHand}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-slate-500">
+                        {row.minStock}
+                      </td>
+                      <td className="px-5 py-3.5 text-end">
+                        {can(user.role, "devices:write") && (
+                          <Link
+                            href={`/parts/${row.id}/edit`}
+                            className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                          >
+                            Edit
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Package className="h-5 w-5" />}
+            title="No parts in the catalog yet"
+            description="Add ophthalmic replacement parts and consumables to track stock and work-order usage."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/parts/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Add part
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
+
       <Pagination basePath="/parts" params={{}} page={page} hasMore={hasMore} />
     </div>
   );

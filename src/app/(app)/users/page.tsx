@@ -1,7 +1,11 @@
 import { desc, ne } from "drizzle-orm";
+import { Users } from "lucide-react";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   CreateStaffUserForm,
   ResetPasswordInline,
@@ -27,83 +31,81 @@ export default async function StaffUsersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">Staff users</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Manage internal accounts (Admins, Service Managers, and Technicians).
-        </p>
-      </div>
+      <PageHeader
+        title="Staff users"
+        description="Manage internal accounts (Admins, Service Managers, and Biomedical Technicians)."
+      />
 
       <CreateStaffUserForm />
 
-      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Email</th>
-              <th className="px-4 py-3 font-medium">Role</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Created</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {staff.map((u) => (
-              <tr key={u.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  {u.name}
-                  {u.id === actor.id && (
-                    <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
-                      you
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-gray-600">{u.email}</td>
-                <td className="px-4 py-3">
-                  <StaffRoleSelect
-                    userId={u.id}
-                    currentRole={
-                      u.role as "admin" | "service_manager" | "technician"
-                    }
-                  />
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs ${
-                      u.active
-                        ? "bg-green-50 text-green-700"
-                        : "bg-red-50 text-red-700"
-                    }`}
-                  >
-                    {u.active ? "Active" : "Inactive"}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {u.createdAt.toISOString().slice(0, 10)}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ToggleActiveButton
-                      userId={u.id}
-                      active={u.active}
-                      disabled={u.id === actor.id}
-                    />
-                    <ResetPasswordInline userId={u.id} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {staff.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No staff users found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {staff.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Name</th>
+                  <th className="px-5 py-3 text-start">Email</th>
+                  <th className="px-5 py-3 text-start">Role</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Created</th>
+                  <th className="px-5 py-3 text-start">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {staff.map((u) => (
+                  <tr key={u.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {u.name}
+                      {u.id === actor.id && (
+                        <StatusBadge
+                          label="You"
+                          tone="teal"
+                          dot={false}
+                          className="ms-2"
+                        />
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{u.email}</td>
+                    <td className="px-5 py-3.5">
+                      <StaffRoleSelect
+                        userId={u.id}
+                        currentRole={
+                          u.role as "admin" | "service_manager" | "technician"
+                        }
+                      />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={u.active ? "Active" : "Inactive"}
+                        tone={u.active ? "success" : "danger"}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-500">
+                      {u.createdAt.toISOString().slice(0, 10)}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ToggleActiveButton
+                          userId={u.id}
+                          active={u.active}
+                          disabled={u.id === actor.id}
+                        />
+                        <ResetPasswordInline userId={u.id} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No staff users found"
+          />
+        )}
+      </Card>
     </div>
   );
 }

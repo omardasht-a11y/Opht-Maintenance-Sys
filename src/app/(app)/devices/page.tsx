@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { Microscope, Plus } from "lucide-react";
 import { db } from "@/db";
 import { clients, deviceModels, devices, sites } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
@@ -7,6 +8,9 @@ import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { DEVICE_STATUS_LABELS } from "@/lib/labels";
 import { isUuid } from "@/lib/db-errors";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -24,7 +28,7 @@ export default async function DevicesPage({
   const page = parsePage(rawPage);
   const validSite = siteFilter && isUuid(siteFilter) ? siteFilter : undefined;
 
-  const baseQuery = db
+  const fetched = await db
     .select({
       id: devices.id,
       serialNumber: devices.serialNumber,
@@ -45,69 +49,93 @@ export default async function DevicesPage({
     .limit(DEFAULT_PAGE_SIZE + 1)
     .offset(pageOffset(page));
 
-  const fetched = await baseQuery;
   const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Devices</h1>
-        {can(user.role, "devices:write") && (
-          <Link href="/devices/new" className={buttonClass}>
-            Register device
-          </Link>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Devices"
+        description="Installed ophthalmic instruments tracked by serial number, clinic location, and warranty status."
+        actions={
+          can(user.role, "devices:write") ? (
+            <Link href="/devices/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              Register device
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Device</th>
-              <th className="px-4 py-3 font-medium">Serial number</th>
-              <th className="px-4 py-3 font-medium">Client / site</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Warranty until</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  {row.manufacturer} {row.model}
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.serialNumber}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.clientName} — {row.siteName}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {DEVICE_STATUS_LABELS[row.status]}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.warrantyUntil ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/devices/${row.id}/edit`}
-                    className="text-sm text-gray-900 underline hover:text-gray-600"
-                  >
-                    Edit
-                  </Link>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No devices registered yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Device</th>
+                  <th className="px-5 py-3 text-start">Serial number</th>
+                  <th className="px-5 py-3 text-start">Client / site</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Warranty until</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.manufacturer} {row.model}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      {row.serialNumber}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      <span className="font-medium text-slate-800">
+                        {row.clientName}
+                      </span>
+                      <span className="mx-1.5 text-slate-400">·</span>
+                      {row.siteName}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={DEVICE_STATUS_LABELS[row.status]}
+                        tone={statusTone(row.status)}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.warrantyUntil ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5 text-end">
+                      <Link
+                        href={`/devices/${row.id}/edit`}
+                        className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                      >
+                        Edit
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Microscope className="h-5 w-5" />}
+            title="No devices registered yet"
+            description="Register your first ophthalmic instrument to track work orders, PM schedules, and calibrations."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/devices/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Register device
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
+
       <Pagination
         basePath="/devices"
         params={{ site: validSite }}

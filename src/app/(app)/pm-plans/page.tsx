@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
+import { ClipboardList, Plus } from "lucide-react";
 import { db } from "@/db";
 import { pmPlans, pmTemplates, deviceModels } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function PmPlansPage() {
   const user = await requirePermission("devices:read");
@@ -25,77 +29,85 @@ export default async function PmPlansPage() {
     .orderBy(asc(deviceModels.manufacturer), asc(deviceModels.model));
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">PM plans</h1>
-        {can(user.role, "devices:write") && (
-          <Link href="/pm-plans/new" className={buttonClass}>
-            Add plan
-          </Link>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        A plan ties a device model to a checklist template and an interval in
-        days. Each in-service device of the model gets its own schedule.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="PM plans"
+        description="Tie a device model to a checklist template and recurrence interval. Every in-service device gets its own schedule."
+        actions={
+          can(user.role, "devices:write") ? (
+            <Link href="/pm-plans/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              Add plan
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Device model</th>
-              <th className="px-4 py-3 font-medium">Template</th>
-              <th className="px-4 py-3 font-medium">Interval</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  {row.manufacturer} {row.model}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.templateName} (v{row.templateVersion})
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  every {row.intervalDays} days
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={
-                      row.active
-                        ? "rounded bg-green-50 px-2 py-0.5 text-xs text-green-700"
-                        : "rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500"
-                    }
-                  >
-                    {row.active ? "Active" : "Inactive"}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {can(user.role, "devices:write") && (
-                    <Link
-                      href={`/pm-plans/${row.id}/edit`}
-                      className="text-sm text-gray-900 underline hover:text-gray-600"
-                    >
-                      Edit
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                  No PM plans yet. Create a template first, then a plan per
-                  device model.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Device model</th>
+                  <th className="px-5 py-3 text-start">Checklist template</th>
+                  <th className="px-5 py-3 text-start">Interval</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.manufacturer} {row.model}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      {row.templateName}{" "}
+                      <span className="font-mono text-xs text-slate-400">
+                        v{row.templateVersion}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      Every {row.intervalDays} days
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={row.active ? "Active" : "Inactive"}
+                        tone={row.active ? "success" : "neutral"}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 text-end">
+                      {can(user.role, "devices:write") && (
+                        <Link
+                          href={`/pm-plans/${row.id}/edit`}
+                          className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                        >
+                          Edit
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<ClipboardList className="h-5 w-5" />}
+            title="No PM plans yet"
+            description="Create a PM template first, then attach a recurring plan per device model."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/pm-plans/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Add plan
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
     </div>
   );
 }

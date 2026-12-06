@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { and, count, desc, eq, ilike, type SQL } from "drizzle-orm";
+import { Filter, ScrollText } from "lucide-react";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { buttonSecondaryClass } from "@/lib/form-state";
 
 const PAGE_SIZE = 50;
 
@@ -54,174 +59,175 @@ export default async function AuditLogPage({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">Audit log</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Append-only record of system actions ({total} matching entries).
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Audit log"
+        description={`Append-only compliance trail of system mutations and sign-ins (${total} matching entries).`}
+      />
 
-      <form
-        method="get"
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-4"
-      >
-        <div>
-          <label
-            htmlFor="filter-entity"
-            className="block text-xs font-medium text-gray-700"
-          >
-            Entity
-          </label>
-          <input
-            id="filter-entity"
-            name="entity"
-            defaultValue={entity}
-            placeholder="e.g. work_orders, invoices"
-            className="mt-1 w-44 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm"
+      <Card className="p-4">
+        <form method="get" className="flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="filter-entity"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Entity
+            </label>
+            <input
+              id="filter-entity"
+              name="entity"
+              defaultValue={entity}
+              placeholder="work_orders, invoices"
+              className="mt-1.5 w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="filter-action"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Action
+            </label>
+            <input
+              id="filter-action"
+              name="action"
+              defaultValue={action}
+              placeholder="create, issue, login"
+              className="mt-1.5 w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="filter-actor"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Actor email
+            </label>
+            <input
+              id="filter-actor"
+              name="actor"
+              defaultValue={actor}
+              placeholder="search email…"
+              className="mt-1.5 w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            />
+          </div>
+          <button type="submit" className={buttonSecondaryClass}>
+            <Filter className="h-3.5 w-3.5" />
+            Filter
+          </button>
+          {(entity || action || actor) && (
+            <Link
+              href="/audit-log"
+              className="inline-flex h-10 items-center px-2 text-xs font-medium text-slate-500 underline hover:text-slate-900"
+            >
+              Reset
+            </Link>
+          )}
+        </form>
+      </Card>
+
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Timestamp (UTC)</th>
+                  <th className="px-5 py-3 text-start">Actor</th>
+                  <th className="px-5 py-3 text-start">Action</th>
+                  <th className="px-5 py-3 text-start">Entity</th>
+                  <th className="px-5 py-3 text-start">Source / IP</th>
+                  <th className="px-5 py-3 text-start">Changes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="align-top transition hover:bg-slate-50/70"
+                  >
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.createdAt.toISOString().replace("T", " ").slice(0, 19)}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-900">
+                      {row.actorEmail ?? (
+                        <span className="text-slate-400">System</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={row.action}
+                        tone={
+                          row.action === "login"
+                            ? "info"
+                            : row.action === "delete" || row.action === "void"
+                              ? "danger"
+                              : "neutral"
+                        }
+                        dot={false}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-700">
+                      <div className="font-mono">{row.entity}</div>
+                      {row.entityId && (
+                        <div className="font-mono text-[11px] text-slate-400">
+                          {row.entityId.slice(0, 8)}…
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                      <div>{row.source}</div>
+                      {row.ipAddress && (
+                        <div className="font-mono text-[11px] text-slate-400">
+                          {row.ipAddress}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                      {row.oldValues || row.newValues ? (
+                        <details>
+                          <summary className="cursor-pointer font-medium text-[#0F766E] hover:underline">
+                            Inspect payload
+                          </summary>
+                          <pre className="mt-2 max-w-md overflow-x-auto rounded-lg bg-slate-50 p-2.5 font-mono text-[11px]">
+                            {JSON.stringify(
+                              { old: row.oldValues, new: row.newValues },
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        </details>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<ScrollText className="h-5 w-5" />}
+            title="No audit entries match the current filters"
           />
-        </div>
-        <div>
-          <label
-            htmlFor="filter-action"
-            className="block text-xs font-medium text-gray-700"
-          >
-            Action
-          </label>
-          <input
-            id="filter-action"
-            name="action"
-            defaultValue={action}
-            placeholder="e.g. create, issue, login"
-            className="mt-1 w-40 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="filter-actor"
-            className="block text-xs font-medium text-gray-700"
-          >
-            Actor email
-          </label>
-          <input
-            id="filter-actor"
-            name="actor"
-            defaultValue={actor}
-            placeholder="search email…"
-            className="mt-1 w-48 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
-        >
-          Filter
-        </button>
-        {(entity || action || actor) && (
-          <Link
-            href="/audit-log"
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
-          >
-            Reset
-          </Link>
         )}
-      </form>
-
-      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Timestamp (UTC)</th>
-              <th className="px-4 py-3 font-medium">Actor</th>
-              <th className="px-4 py-3 font-medium">Action</th>
-              <th className="px-4 py-3 font-medium">Entity</th>
-              <th className="px-4 py-3 font-medium">Source / IP</th>
-              <th className="px-4 py-3 font-medium">Changes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className="border-b border-gray-100 align-top last:border-0"
-              >
-                <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">
-                  {row.createdAt.toISOString().replace("T", " ").slice(0, 19)}
-                </td>
-                <td className="px-4 py-3 text-gray-900">
-                  {row.actorEmail ?? <span className="text-gray-400">System</span>}
-                </td>
-                <td className="px-4 py-3">
-                  <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800">
-                    {row.action}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs text-gray-700">
-                  <div>{row.entity}</div>
-                  {row.entityId && (
-                    <div className="font-mono text-[11px] text-gray-400">
-                      {row.entityId.slice(0, 8)}…
-                    </div>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-xs text-gray-600">
-                  <div>{row.source}</div>
-                  {row.ipAddress && (
-                    <div className="font-mono text-[11px] text-gray-400">
-                      {row.ipAddress}
-                    </div>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-xs text-gray-600">
-                  {row.oldValues || row.newValues ? (
-                    <details>
-                      <summary className="cursor-pointer text-gray-700 underline">
-                        Inspect payload
-                      </summary>
-                      <pre className="mt-2 max-w-md overflow-x-auto rounded bg-gray-50 p-2 text-[11px]">
-                        {JSON.stringify(
-                          { old: row.oldValues, new: row.newValues },
-                          null,
-                          2,
-                        )}
-                      </pre>
-                    </details>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No audit entries match the current filters.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      </Card>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-gray-600">
-          <span>
+        <div className="flex items-center justify-between text-sm text-slate-600">
+          <span className="font-mono text-xs">
             Page {page} of {totalPages}
           </span>
           <div className="flex gap-2">
             {page > 1 && (
-              <Link
-                href={buildUrl(page - 1)}
-                className="rounded border border-gray-300 bg-white px-3 py-1 hover:bg-gray-50"
-              >
+              <Link href={buildUrl(page - 1)} className={buttonSecondaryClass}>
                 Previous
               </Link>
             )}
             {page < totalPages && (
-              <Link
-                href={buildUrl(page + 1)}
-                className="rounded border border-gray-300 bg-white px-3 py-1 hover:bg-gray-50"
-              >
+              <Link href={buildUrl(page + 1)} className={buttonSecondaryClass}>
                 Next
               </Link>
             )}

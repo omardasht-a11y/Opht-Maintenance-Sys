@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { and, desc, eq, type SQL } from "drizzle-orm";
+import { Plus, Wrench, Filter } from "lucide-react";
 import { db } from "@/db";
 import {
   clients,
@@ -12,8 +13,12 @@ import {
   workOrderStatusEnum,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
-import { buttonClass } from "@/lib/form-state";
+import { can } from "@/lib/rbac";
+import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 import { isUuid } from "@/lib/db-errors";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -35,7 +40,7 @@ export default async function WorkOrdersPage({
     page?: string;
   }>;
 }) {
-  await requirePermission("devices:read");
+  const user = await requirePermission("devices:read");
   const {
     status: statusFilter,
     technician: techFilter,
@@ -61,166 +66,224 @@ export default async function WorkOrdersPage({
     conditions.push(eq(workOrders.assignedTechnicianId, techFilter));
   }
 
-  const fetched = await db
-    .select({
-      id: workOrders.id,
-      number: workOrders.number,
-      status: workOrders.status,
-      priority: workOrders.priority,
-      faultReport: workOrders.faultReport,
-      openedAt: workOrders.openedAt,
-      manufacturer: deviceModels.manufacturer,
-      model: deviceModels.model,
-      serialNumber: devices.serialNumber,
-      clientName: clients.name,
-      technicianName: users.name,
-    })
-    .from(workOrders)
-    .innerJoin(devices, eq(workOrders.deviceId, devices.id))
-    .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
-    .innerJoin(sites, eq(devices.siteId, sites.id))
-    .innerJoin(clients, eq(sites.clientId, clients.id))
-    .leftJoin(users, eq(workOrders.assignedTechnicianId, users.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(workOrders.openedAt))
-    .limit(DEFAULT_PAGE_SIZE + 1)
-    .offset(pageOffset(page));
+  const [fetched, technicians] = await Promise.all([
+    db
+      .select({
+        id: workOrders.id,
+        number: workOrders.number,
+        status: workOrders.status,
+        priority: workOrders.priority,
+        faultReport: workOrders.faultReport,
+        openedAt: workOrders.openedAt,
+        manufacturer: deviceModels.manufacturer,
+        model: deviceModels.model,
+        serialNumber: devices.serialNumber,
+        clientName: clients.name,
+        technicianName: users.name,
+      })
+      .from(workOrders)
+      .innerJoin(devices, eq(workOrders.deviceId, devices.id))
+      .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
+      .innerJoin(sites, eq(devices.siteId, sites.id))
+      .innerJoin(clients, eq(sites.clientId, clients.id))
+      .leftJoin(users, eq(workOrders.assignedTechnicianId, users.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(workOrders.openedAt))
+      .limit(DEFAULT_PAGE_SIZE + 1)
+      .offset(pageOffset(page)),
+    db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(and(eq(users.role, "technician"), eq(users.active, true))),
+  ]);
 
   const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
-
-  const technicians = await db
-    .select({ id: users.id, name: users.name })
-    .from(users)
-    .where(and(eq(users.role, "technician"), eq(users.active, true)));
+  const hasFilters = Boolean(statusFilter || techFilter || priorityFilter);
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Work orders</h1>
-        <Link href="/work-orders/new" className={buttonClass}>
-          New work order
-        </Link>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Work orders"
+        description="Track corrective repairs and scheduled preventive maintenance across all client sites."
+        actions={
+          can(user.role, "devices:write") ? (
+            <Link href="/work-orders/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              New work order
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <form className="mt-3 flex flex-wrap items-end gap-2" action="/work-orders">
-        <div>
-          <label htmlFor="status" className="block text-xs text-gray-500">
-            Status
-          </label>
-          <select
-            id="status"
-            name="status"
-            defaultValue={statusFilter ?? ""}
-            className="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-          >
-            <option value="">All</option>
-            {workOrderStatusEnum.enumValues.map((s) => (
-              <option key={s} value={s}>
-                {WORK_ORDER_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="technician" className="block text-xs text-gray-500">
-            Technician
-          </label>
-          <select
-            id="technician"
-            name="technician"
-            defaultValue={techFilter ?? ""}
-            className="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-          >
-            <option value="">All</option>
-            {technicians.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="priority" className="block text-xs text-gray-500">
-            Priority
-          </label>
-          <select
-            id="priority"
-            name="priority"
-            defaultValue={priorityFilter ?? ""}
-            className="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-          >
-            <option value="">All</option>
-            {workOrderPriorityEnum.enumValues.map((p) => (
-              <option key={p} value={p}>
-                {WORK_ORDER_PRIORITY_LABELS[p]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="submit"
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50"
+      {/* Filter Bar */}
+      <Card className="p-4">
+        <form
+          className="flex flex-wrap items-end gap-3"
+          action="/work-orders"
         >
-          Apply
-        </button>
-      </form>
+          <div>
+            <label
+              htmlFor="status"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Status
+            </label>
+            <select
+              id="status"
+              name="status"
+              defaultValue={statusFilter ?? ""}
+              className="mt-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            >
+              <option value="">All statuses</option>
+              {workOrderStatusEnum.enumValues.map((s) => (
+                <option key={s} value={s}>
+                  {WORK_ORDER_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="priority"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Priority
+            </label>
+            <select
+              id="priority"
+              name="priority"
+              defaultValue={priorityFilter ?? ""}
+              className="mt-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            >
+              <option value="">All priorities</option>
+              {workOrderPriorityEnum.enumValues.map((p) => (
+                <option key={p} value={p}>
+                  {WORK_ORDER_PRIORITY_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="technician"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            >
+              Engineer
+            </label>
+            <select
+              id="technician"
+              name="technician"
+              defaultValue={techFilter ?? ""}
+              className="mt-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none"
+            >
+              <option value="">All engineers</option>
+              {technicians.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={buttonSecondaryClass}>
+            <Filter className="h-3.5 w-3.5" />
+            Apply
+          </button>
+          {hasFilters && (
+            <Link
+              href="/work-orders"
+              className="inline-flex h-10 items-center px-2 text-xs font-medium text-slate-500 underline hover:text-slate-900"
+            >
+              Reset
+            </Link>
+          )}
+        </form>
+      </Card>
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Number</th>
-              <th className="px-4 py-3 font-medium">Device</th>
-              <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Priority</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Technician</th>
-              <th className="px-4 py-3 font-medium">Opened</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3">
-                  <Link
-                    href={`/work-orders/${row.id}`}
-                    className="font-medium text-gray-900 underline hover:text-gray-600"
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Number</th>
+                  <th className="px-5 py-3 text-start">Device</th>
+                  <th className="px-5 py-3 text-start">Client</th>
+                  <th className="px-5 py-3 text-start">Priority</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Engineer</th>
+                  <th className="px-5 py-3 text-start">Opened</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="transition hover:bg-slate-50/70"
                   >
-                    {row.number}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 text-gray-900">
-                  {row.manufacturer} {row.model}
-                  <span className="block text-xs text-gray-500">
-                    SN {row.serialNumber}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.clientName}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {WORK_ORDER_PRIORITY_LABELS[row.priority]}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {WORK_ORDER_STATUS_LABELS[row.status]}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.technicianName ?? "Unassigned"}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.openedAt.toISOString().slice(0, 10)}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No work orders found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <Link
+                        href={`/work-orders/${row.id}`}
+                        className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E]"
+                      >
+                        {row.number}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-slate-900">
+                        {row.manufacturer} {row.model}
+                      </div>
+                      <span className="font-mono text-xs text-slate-500">
+                        S/N {row.serialNumber}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{row.clientName}</td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={WORK_ORDER_PRIORITY_LABELS[row.priority]}
+                        tone={statusTone(row.priority)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={WORK_ORDER_STATUS_LABELS[row.status]}
+                        tone={statusTone(row.status)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-slate-600">
+                      {row.technicianName ?? (
+                        <span className="text-slate-400">Unassigned</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-500">
+                      {row.openedAt.toISOString().slice(0, 10)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Wrench className="h-5 w-5" />}
+            title="No work orders found"
+            description={
+              hasFilters
+                ? "Try adjusting or resetting your filters."
+                : "Create your first work order to start tracking repairs."
+            }
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/work-orders/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  New work order
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
+
       <Pagination
         basePath="/work-orders"
         params={{

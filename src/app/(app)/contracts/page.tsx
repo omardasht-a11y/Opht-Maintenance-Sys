@@ -1,16 +1,14 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { FileSignature, Plus } from "lucide-react";
 import { db } from "@/db";
 import { clients, contracts } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
-
-const STATUS_STYLES: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
-  active: "bg-green-50 text-green-700",
-  terminated: "bg-red-50 text-red-700",
-};
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 export default async function ContractsPage() {
   const user = await requirePermission("billing:read");
@@ -32,80 +30,88 @@ export default async function ContractsPage() {
     .orderBy(desc(contracts.createdAt));
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Contracts</h1>
-        {can(user.role, "billing:write") && (
-          <Link href="/contracts/new" className={buttonClass}>
-            New contract
-          </Link>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Per-device maintenance contracts. A contract covers devices of one
-        client, bills a periodic fee per device per interval, and can override
-        the labor rate for its devices. Only active contracts generate fee
-        periods.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Contracts"
+        description="Per-device maintenance agreements with periodic fees and optional contract labor-rate overrides."
+        actions={
+          can(user.role, "billing:write") ? (
+            <Link href="/contracts/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              New contract
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Number</th>
-              <th className="px-4 py-3 font-medium">Title</th>
-              <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Period</th>
-              <th className="px-4 py-3 font-medium">Interval</th>
-              <th className="px-4 py-3 font-medium">Fee / device</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className="border-b border-gray-100 last:border-0"
-              >
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  <Link
-                    href={`/contracts/${row.id}`}
-                    className="underline hover:text-gray-600"
-                  >
-                    {row.number}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.title}</td>
-                <td className="px-4 py-3 text-gray-600">{row.clientName}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.startDate}
-                  {row.endDate ? ` → ${row.endDate}` : " → open"}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.billingIntervalMonths} mo
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.defaultPeriodicFeeUsd} USD
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[row.status] ?? "bg-gray-100 text-gray-700"}`}
-                  >
-                    {row.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No contracts yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Number</th>
+                  <th className="px-5 py-3 text-start">Title</th>
+                  <th className="px-5 py-3 text-start">Client</th>
+                  <th className="px-5 py-3 text-start">Period</th>
+                  <th className="px-5 py-3 text-start">Interval</th>
+                  <th className="px-5 py-3 text-start">Fee / device</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <Link
+                        href={`/contracts/${row.id}`}
+                        className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E]"
+                      >
+                        {row.number}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.title}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{row.clientName}</td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.startDate}
+                      {row.endDate ? ` → ${row.endDate}` : " → open"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.billingIntervalMonths} mo
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium text-slate-800">
+                      {row.defaultPeriodicFeeUsd} USD
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={row.status}
+                        tone={statusTone(row.status)}
+                        className="capitalize"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<FileSignature className="h-5 w-5" />}
+            title="No contracts yet"
+            description="Create a maintenance contract to cover a client's ophthalmic devices."
+            action={
+              can(user.role, "billing:write") ? (
+                <Link href="/contracts/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  New contract
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
     </div>
   );
 }

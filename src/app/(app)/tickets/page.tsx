@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { LifeBuoy, UserCheck, ExternalLink } from "lucide-react";
 import { db } from "@/db";
 import { clients, tickets, users } from "@/db/schema";
 import { requireStaffUser } from "@/lib/session";
@@ -7,27 +8,16 @@ import {
   TICKET_PRIORITY_LABELS,
   TICKET_STATUS_LABELS,
 } from "@/lib/tickets";
-import { buttonClass } from "@/lib/form-state";
+import { buttonSecondaryClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
   pageOffset,
   parsePage,
 } from "@/components/pagination";
-
-const STATUS_STYLES: Record<string, string> = {
-  open: "bg-blue-50 text-blue-700",
-  in_progress: "bg-amber-50 text-amber-700",
-  resolved: "bg-green-50 text-green-700",
-  closed: "bg-gray-100 text-gray-700",
-};
-
-const PRIORITY_STYLES: Record<string, string> = {
-  low: "bg-gray-100 text-gray-600",
-  normal: "bg-gray-100 text-gray-700",
-  high: "bg-orange-50 text-orange-700",
-  urgent: "bg-red-50 text-red-700",
-};
 
 export default async function TicketsPage({
   searchParams,
@@ -61,92 +51,89 @@ export default async function TicketsPage({
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
-    <div>
-      <h1 className="text-lg font-semibold text-gray-900">Tickets</h1>
-      <p className="mt-1 text-sm text-gray-600">
-        Maintenance tickets submitted through the client portal. Convert a
-        ticket into a work order to schedule the repair; the work order
-        resolution and closure are mirrored back onto the ticket.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Client tickets"
+        description="Maintenance requests submitted through the client portal. Convert a ticket into a work order to schedule field service."
+        actions={
+          <Link href="/portal-users" className={buttonSecondaryClass}>
+            <UserCheck className="h-4 w-4 text-[#0F766E]" />
+            Manage portal access
+          </Link>
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Number</th>
-              <th className="px-4 py-3 font-medium">Title</th>
-              <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Reported by</th>
-              <th className="px-4 py-3 font-medium">Priority</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Work order</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className="border-b border-gray-100 last:border-0"
-              >
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  <Link
-                    href={`/tickets/${row.id}`}
-                    className="underline hover:text-gray-600"
-                  >
-                    {row.number}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.title}</td>
-                <td className="px-4 py-3 text-gray-600">{row.clientName}</td>
-                <td className="px-4 py-3 text-gray-600">{row.reporterName}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs ${PRIORITY_STYLES[row.priority] ?? "bg-gray-100 text-gray-700"}`}
-                  >
-                    {TICKET_PRIORITY_LABELS[row.priority] ?? row.priority}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[row.status] ?? "bg-gray-100 text-gray-700"}`}
-                  >
-                    {TICKET_STATUS_LABELS[row.status]}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.workOrderId ? (
-                    <Link
-                      href={`/work-orders/${row.workOrderId}`}
-                      className="underline hover:text-gray-600"
-                    >
-                      View
-                    </Link>
-                  ) : (
-                    <span className="text-gray-400">Not converted</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No tickets yet. Tickets appear here when a client submits one
-                  through the portal.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Number</th>
+                  <th className="px-5 py-3 text-start">Issue</th>
+                  <th className="px-5 py-3 text-start">Client</th>
+                  <th className="px-5 py-3 text-start">Reporter</th>
+                  <th className="px-5 py-3 text-start">Priority</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Work order</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <Link
+                        href={`/tickets/${row.id}`}
+                        className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E]"
+                      >
+                        {row.number}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.title}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{row.clientName}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{row.reporterName}</td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={TICKET_PRIORITY_LABELS[row.priority] ?? row.priority}
+                        tone={statusTone(row.priority)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={TICKET_STATUS_LABELS[row.status]}
+                        tone={statusTone(row.status)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-xs">
+                      {row.workOrderId ? (
+                        <Link
+                          href={`/work-orders/${row.workOrderId}`}
+                          className="inline-flex items-center gap-1 font-medium text-[#0F766E] hover:underline"
+                        >
+                          Open WO
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">Not converted</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<LifeBuoy className="h-5 w-5" />}
+            title="No client tickets yet"
+            description="Tickets appear here as soon as a clinic or hospital submits an equipment issue through the portal."
+          />
+        )}
+      </Card>
 
       <Pagination basePath="/tickets" params={{}} page={page} hasMore={hasMore} />
-
-      <p className="mt-3 text-sm text-gray-500">
-        Need to grant a client access?{" "}
-        <Link href="/portal-users" className={`${buttonClass} !px-3 !py-1.5`}>
-          Portal users
-        </Link>
-      </p>
     </div>
   );
 }

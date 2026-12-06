@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { desc, sql } from "drizzle-orm";
+import { Building2, Plus, Upload } from "lucide-react";
 import { db } from "@/db";
 import { clients } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
-import { buttonClass } from "@/lib/form-state";
+import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -40,58 +43,92 @@ export default async function ClientsPage({
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Clients</h1>
-        {can(user.role, "clients:write") && (
-          <Link href="/clients/new" className={buttonClass}>
-            Add client
-          </Link>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Clients"
+        description="Hospitals, eye centers, and ophthalmology clinics served by your engineering team."
+        actions={
+          can(user.role, "clients:write") ? (
+            <>
+              <Link href="/import" className={buttonSecondaryClass}>
+                <Upload className="h-4 w-4 text-[#0F766E]" />
+                CSV import
+              </Link>
+              <Link href="/clients/new" className={buttonClass}>
+                <Plus className="h-4 w-4" />
+                Add client
+              </Link>
+            </>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Contact</th>
-              <th className="px-4 py-3 font-medium">Email</th>
-              <th className="px-4 py-3 font-medium">Phone</th>
-              <th className="px-4 py-3 font-medium">Sites</th>
-              <th className="px-4 py-3 font-medium">Devices</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">{row.name}</td>
-                <td className="px-4 py-3 text-gray-600">{row.contactName ?? "—"}</td>
-                <td className="px-4 py-3 text-gray-600">{row.email ?? "—"}</td>
-                <td className="px-4 py-3 text-gray-600">{row.phone ?? "—"}</td>
-                <td className="px-4 py-3 text-gray-600">{row.siteCount}</td>
-                <td className="px-4 py-3 text-gray-600">{row.deviceCount}</td>
-                <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/clients/${row.id}/edit`}
-                    className="text-sm text-gray-900 underline hover:text-gray-600"
-                  >
-                    Edit
-                  </Link>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  No clients yet. Add your first client or use CSV import.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Organization</th>
+                  <th className="px-5 py-3 text-start">Primary contact</th>
+                  <th className="px-5 py-3 text-start">Email</th>
+                  <th className="px-5 py-3 text-start">Phone</th>
+                  <th className="px-5 py-3 text-start">Sites</th>
+                  <th className="px-5 py-3 text-start">Devices</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      {row.contactName ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">
+                      {row.email ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.phone ?? "—"}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      {row.siteCount}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      {row.deviceCount}
+                    </td>
+                    <td className="px-5 py-3.5 text-end">
+                      <Link
+                        href={`/clients/${row.id}/edit`}
+                        className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                      >
+                        Edit
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Building2 className="h-5 w-5" />}
+            title="No clients registered yet"
+            description="Add your first hospital or eye center, or bulk-import your client list via CSV."
+            action={
+              can(user.role, "clients:write") ? (
+                <Link href="/clients/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Add client
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
+
       <Pagination basePath="/clients" params={{}} page={page} hasMore={hasMore} />
     </div>
   );

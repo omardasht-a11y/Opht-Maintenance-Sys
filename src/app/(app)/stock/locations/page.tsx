@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
+import { Boxes, Plus, Warehouse } from "lucide-react";
 import { db } from "@/db";
 import { stockLocations } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
-import { buttonClass } from "@/lib/form-state";
+import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function StockLocationsPage() {
   const user = await requirePermission("devices:read");
@@ -22,79 +26,96 @@ export default async function StockLocationsPage() {
     .orderBy(asc(stockLocations.name));
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Stock locations</h1>
-        <div className="flex gap-2">
-          <Link href="/stock" className="text-sm text-gray-600 underline hover:text-gray-900 self-center">
-            Stock &amp; movements
-          </Link>
-          {can(user.role, "devices:write") && (
-            <Link href="/stock/locations/new" className={buttonClass}>
-              Add location
+    <div className="space-y-5">
+      <PageHeader
+        title="Stock locations"
+        description="Warehouses and mobile field engineering vans holding spare parts."
+        actions={
+          <>
+            <Link href="/stock" className={buttonSecondaryClass}>
+              <Boxes className="h-4 w-4 text-[#0F766E]" />
+              Stock &amp; movements
             </Link>
-          )}
-        </div>
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Where parts live: a central warehouse and one location per service van.
-        Movements move stock between them and work orders consume from them.
-      </p>
-
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Type</th>
-              <th className="px-4 py-3 font-medium">Parts held</th>
-              <th className="px-4 py-3 font-medium">Total units</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-4 py-3 font-medium text-gray-900">{row.name}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.type === "warehouse" ? "Warehouse" : "Service van"}
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.distinctParts}</td>
-                <td className="px-4 py-3 text-gray-600">{row.totalUnits}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={
-                      row.active
-                        ? "rounded bg-green-50 px-2 py-0.5 text-xs text-green-700"
-                        : "rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500"
-                    }
-                  >
-                    {row.active ? "Active" : "Inactive"}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {can(user.role, "devices:write") && (
-                    <Link
-                      href={`/stock/locations/${row.id}/edit`}
-                      className="text-sm text-gray-900 underline hover:text-gray-600"
-                    >
-                      Edit
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No stock locations yet. Add a warehouse and one per van.
-                </td>
-              </tr>
+            {can(user.role, "devices:write") && (
+              <Link href="/stock/locations/new" className={buttonClass}>
+                <Plus className="h-4 w-4" />
+                Add location
+              </Link>
             )}
-          </tbody>
-        </table>
-      </div>
+          </>
+        }
+      />
+
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Location</th>
+                  <th className="px-5 py-3 text-start">Type</th>
+                  <th className="px-5 py-3 text-start">Distinct parts</th>
+                  <th className="px-5 py-3 text-start">Total units</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={row.type === "warehouse" ? "Warehouse" : "Field van"}
+                        tone={row.type === "warehouse" ? "info" : "teal"}
+                        dot={false}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      {row.distinctParts}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      {row.totalUnits}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge
+                        label={row.active ? "Active" : "Inactive"}
+                        tone={row.active ? "success" : "neutral"}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 text-end">
+                      {can(user.role, "devices:write") && (
+                        <Link
+                          href={`/stock/locations/${row.id}/edit`}
+                          className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
+                        >
+                          Edit
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Warehouse className="h-5 w-5" />}
+            title="No stock locations yet"
+            description="Create a central warehouse or field engineer van before recording stock receipts."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/stock/locations/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Add location
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
     </div>
   );
 }

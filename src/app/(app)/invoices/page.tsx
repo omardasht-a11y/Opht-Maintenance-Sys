@@ -1,23 +1,20 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { Plus, Receipt } from "lucide-react";
 import { db } from "@/db";
 import { clients, invoices } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
   pageOffset,
   parsePage,
 } from "@/components/pagination";
-
-const STATUS_STYLES: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
-  issued: "bg-blue-50 text-blue-700",
-  paid: "bg-green-50 text-green-700",
-  void: "bg-red-50 text-red-700",
-};
 
 export default async function InvoicesPage({
   searchParams,
@@ -48,76 +45,86 @@ export default async function InvoicesPage({
   const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Invoices</h1>
-        {can(user.role, "billing:write") && (
-          <Link href="/invoices/new" className={buttonClass}>
-            New invoice
-          </Link>
-        )}
-      </div>
-      <p className="mt-1 text-sm text-gray-600">
-        Invoices are built from billable work orders and due contract fee
-        periods, and numbered sequentially when issued. Voiding an invoice
-        releases its work orders for billing again; nothing is ever deleted.
-      </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Invoices"
+        description="Built from billable work orders and due contract fee periods. Voiding releases work orders for re-billing; records are never deleted."
+        actions={
+          can(user.role, "billing:write") ? (
+            <Link href="/invoices/new" className={buttonClass}>
+              <Plus className="h-4 w-4" />
+              New invoice
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="px-4 py-3 font-medium">Number</th>
-              <th className="px-4 py-3 font-medium">Client</th>
-              <th className="px-4 py-3 font-medium">Issued</th>
-              <th className="px-4 py-3 font-medium">Due</th>
-              <th className="px-4 py-3 font-medium">Total</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className="border-b border-gray-100 last:border-0"
-              >
-                <td className="px-4 py-3 font-medium text-gray-900">
-                  <Link
-                    href={`/invoices/${row.id}`}
-                    className="underline hover:text-gray-600"
-                  >
-                    {row.number ?? "—"}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 text-gray-600">{row.clientName}</td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.issueDate ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {row.dueDate ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-gray-900">
-                  {row.totalUsd} USD
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLES[row.status] ?? "bg-gray-100 text-gray-700"}`}
-                  >
-                    {row.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No invoices yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Card>
+        {rows.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Number</th>
+                  <th className="px-5 py-3 text-start">Client</th>
+                  <th className="px-5 py-3 text-start">Issued</th>
+                  <th className="px-5 py-3 text-start">Due</th>
+                  <th className="px-5 py-3 text-start">Total</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.id} className="transition hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <Link
+                        href={`/invoices/${row.id}`}
+                        className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E]"
+                      >
+                        {row.number ?? "—"}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5 font-medium text-slate-900">
+                      {row.clientName}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.issueDate ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-600">
+                      {row.dueDate ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-semibold text-slate-900">
+                      {row.totalUsd} USD
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={row.status}
+                        tone={statusTone(row.status)}
+                        className="capitalize"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Receipt className="h-5 w-5" />}
+            title="No invoices issued yet"
+            description="Issue an invoice from resolved work orders and active contract fee periods."
+            action={
+              can(user.role, "billing:write") ? (
+                <Link href="/invoices/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  New invoice
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
+
       <Pagination basePath="/invoices" params={{}} page={page} hasMore={hasMore} />
     </div>
   );
