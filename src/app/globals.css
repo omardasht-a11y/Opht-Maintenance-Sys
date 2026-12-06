@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color-scheme: light;
@@ -16,6 +17,24 @@
   --accent-teal: #0f766e;
   --accent-teal-soft: #f0fdfa;
   --accent-teal-border: #99f6e4;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg-canvas: #09111e;
+  --surface: #0f1b2d;
+  --surface-subtle: #142238;
+  --ink: #f1f5f9;
+  --ink-muted: #94a3b8;
+  --ink-subtle: #64748b;
+  --border-hairline: #1e293b;
+  --border-strong: #334155;
+  --brand-navy: #0b2545;
+  --brand-navy-hover: #13315c;
+  --brand-navy-soft: #1b3b66;
+  --accent-teal: #2dd4bf;
+  --accent-teal-soft: #0f292b;
+  --accent-teal-border: #115e59;
 }
 
 @theme inline {
@@ -47,9 +66,22 @@
     background-color: var(--surface);
   }
 
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color: #f1f5f9;
+    background-color: #0b1526;
+    border-color: #334155;
+  }
+
   input::placeholder,
   textarea::placeholder {
     color: #94a3b8;
+  }
+
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #64748b;
   }
 
   /* Consistent tabular figures for technical data */
@@ -57,6 +89,62 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Global dark-mode surface & ink adaptation for all legacy + new routes */
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #0f1b2d !important;
+}
+
+html.dark .bg-gray-50,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80 {
+  background-color: #142238 !important;
+}
+
+html.dark .bg-gray-100,
+html.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark .border-gray-200,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-gray-100,
+html.dark .border-slate-100,
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+html.dark .border-gray-300,
+html.dark .border-slate-300 {
+  border-color: #334155 !important;
+}
+
+html.dark .text-gray-900,
+html.dark .text-slate-900,
+html.dark .text-\[\#0B2545\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-slate-700,
+html.dark .text-gray-600,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-gray-500,
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover {
+  background-color: #182942 !important;
 }
 
 /* Precision reticle subtle animation for auth hero */

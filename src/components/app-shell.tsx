@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { DirectionToggle } from "@/components/ui/direction-toggle";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import SignOutButton from "@/components/sign-out-button";
 import { SyncIndicator } from "@/components/sync-indicator";
 
@@ -625,6 +626,7 @@ export function AppShell({
 
           <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             {showSync && <SyncIndicator />}
+            <ThemeToggle />
             <DirectionToggle />
             <div className="hidden items-center gap-2.5 border-s border-slate-200 ps-3 sm:flex">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0B2545] text-xs font-semibold text-white">

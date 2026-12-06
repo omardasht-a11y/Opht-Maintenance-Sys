@@ -35,6 +35,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" dir="ltr" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('opht-theme');if(t==='dark'){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}var d=localStorage.getItem('opht-dir');if(d==='rtl'||d==='ltr'){document.documentElement.dir=d;}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-[100dvh] bg-[var(--bg-canvas)] font-sans text-[var(--ink)] antialiased selection:bg-[#CCFBF1] selection:text-[#0B2545]">
         {children}
         <ServiceWorkerRegistration />

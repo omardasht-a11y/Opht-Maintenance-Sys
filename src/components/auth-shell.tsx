@@ -3,6 +3,7 @@
 import { ShieldCheck, ClipboardCheck, WifiOff } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { DirectionToggle } from "@/components/ui/direction-toggle";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /**
  * Asymmetric split-screen authentication shell crafted for ophthalmic
@@ -131,7 +132,8 @@ export function AuthShell({
               Opht Maintenance Pro
             </span>
           </div>
-          <div className="ms-auto">
+          <div className="ms-auto flex items-center gap-2">
+            <ThemeToggle />
             <DirectionToggle />
           </div>
         </div>
