@@ -1,11 +1,22 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
+import "@fontsource/ibm-plex-sans-arabic/400.css";
+import "@fontsource/ibm-plex-sans-arabic/500.css";
+import "@fontsource/ibm-plex-sans-arabic/600.css";
+import "@fontsource/ibm-plex-sans-arabic/700.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
 import { ServiceWorkerRegistration } from "@/components/pwa";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Opht Maintenance Pro",
   description:
-    "Maintenance management system for ophthalmology devices",
+    "Clinical engineering and maintenance management for ophthalmic medical devices",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Opht Maint", statusBarStyle: "default" },
   icons: {
@@ -14,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1e3a5f",
+  themeColor: "#0B2545",
 };
 
 export default function RootLayout({
@@ -23,8 +34,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" dir="ltr" suppressHydrationWarning>
+      <body className="min-h-[100dvh] bg-[var(--bg-canvas)] font-sans text-[var(--ink)] antialiased selection:bg-[#CCFBF1] selection:text-[#0B2545]">
         {children}
         <ServiceWorkerRegistration />
       </body>

@@ -1,10 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { can, ROLE_LABELS } from "@/lib/rbac";
-import SignOutButton from "@/components/sign-out-button";
-import { SyncIndicator } from "@/components/sync-indicator";
-import { AppNav, type NavItem } from "@/components/app-nav";
+import { AppShell, type ShellNavGroup } from "@/components/app-shell";
 
 export default async function AppLayout({
   children,
@@ -16,47 +13,59 @@ export default async function AppLayout({
   // Client portal users live in their own app under /portal.
   if (user.role === "client") redirect("/portal");
 
-  const items: NavItem[] = [
-    { href: "/", label: "Dashboard" },
-    { href: "/work-orders", label: "Work orders" },
-    { href: "/tickets", label: "Tickets" },
+  const groups: ShellNavGroup[] = [
     {
-      label: "Registry",
+      label: "Overview",
+      links: [{ href: "/", label: "Dashboard", icon: "dashboard" }],
+    },
+    {
+      label: "Field Operations",
       links: [
-        { href: "/clients", label: "Clients" },
-        { href: "/sites", label: "Sites" },
-        { href: "/device-models", label: "Device models" },
-        { href: "/devices", label: "Devices" },
-        { href: "/import", label: "CSV import" },
+        { href: "/work-orders", label: "Work orders", icon: "work_orders" },
+        { href: "/tickets", label: "Client tickets", icon: "tickets" },
       ],
     },
     {
-      label: "Maintenance",
+      label: "Equipment Registry",
       links: [
-        { href: "/pm", label: "PM schedule" },
-        { href: "/pm-plans", label: "PM plans" },
-        { href: "/pm-templates", label: "PM templates" },
-        { href: "/calibrations", label: "Calibrations" },
-        { href: "/reference-standards", label: "Reference standards" },
+        { href: "/clients", label: "Clients", icon: "clients" },
+        { href: "/sites", label: "Sites", icon: "sites" },
+        { href: "/device-models", label: "Device models", icon: "models" },
+        { href: "/devices", label: "Devices", icon: "devices" },
+        { href: "/import", label: "CSV import", icon: "import" },
       ],
     },
     {
-      label: "Inventory",
+      label: "Maintenance & Calibration",
       links: [
-        { href: "/parts", label: "Parts" },
-        { href: "/stock", label: "Stock" },
-        { href: "/stock/locations", label: "Stock locations" },
+        { href: "/pm", label: "PM schedule", icon: "pm" },
+        { href: "/pm-plans", label: "PM plans", icon: "pm_plans" },
+        { href: "/pm-templates", label: "PM templates", icon: "pm_templates" },
+        { href: "/calibrations", label: "Calibrations", icon: "calibrations" },
+        {
+          href: "/reference-standards",
+          label: "Reference standards",
+          icon: "standards",
+        },
+      ],
+    },
+    {
+      label: "Spare Parts",
+      links: [
+        { href: "/parts", label: "Parts catalog", icon: "parts" },
+        { href: "/stock", label: "Stock & movements", icon: "stock" },
+        { href: "/stock/locations", label: "Locations", icon: "locations" },
       ],
     },
   ];
 
   if (can(user.role, "billing:read")) {
-    items.push({
+    groups.push({
       label: "Billing",
       links: [
-        { href: "/contracts", label: "Contracts" },
-        { href: "/invoices", label: "Invoices" },
-        { href: "/labor-rates", label: "Labor rates" },
+        { href: "/contracts", label: "Contracts", icon: "contracts" },
+        { href: "/invoices", label: "Invoices", icon: "invoices" },
+        { href: "/labor-rates", label: "Labor rates", icon: "labor_rates" },
       ],
     });
   }
@@ -64,42 +73,39 @@ export default async function AppLayout({
   const adminLinks = [
     ...(can(user.role, "users:manage")
       ? [
-          { href: "/users", label: "Staff users" },
-          { href: "/portal-users", label: "Portal users" },
-          { href: "/settings", label: "Settings" },
+          { href: "/users", label: "Staff users", icon: "staff_users" as const },
+          {
+            href: "/portal-users",
+            label: "Portal users",
+            icon: "portal_users" as const,
+          },
+          { href: "/settings", label: "Settings", icon: "settings" as const },
         ]
       : []),
     ...(can(user.role, "audit:read")
-      ? [{ href: "/audit-log", label: "Audit log" }]
+      ? [{ href: "/audit-log", label: "Audit log", icon: "audit" as const }]
       : []),
   ];
   if (adminLinks.length > 0) {
-    items.push({ label: "Admin", links: adminLinks });
+    groups.push({ label: "Administration", links: adminLinks });
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm font-semibold text-gray-900">
-              Opht Maintenance Pro
-            </Link>
-            <AppNav items={items} />
-          </div>
-          <div className="flex items-center gap-3 text-sm">
-            <SyncIndicator />
-            <span className="hidden text-gray-600 sm:inline">
-              {user.name}
-              <span className="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-                {ROLE_LABELS[user.role]}
-              </span>
-            </span>
-            <SignOutButton />
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
-    </div>
+    <AppShell
+      groups={groups}
+      user={{ name: user.name, email: user.email }}
+      roleLabel={ROLE_LABELS[user.role]}
+      brandSubtitle="Ophthalmic Clinical Engineering"
+      homeHref="/"
+      theme="navy"
+      showSync
+      quickAction={
+        can(user.role, "devices:write")
+          ? { href: "/work-orders/new", label: "New work order" }
+          : undefined
+      }
+    >
+      {children}
+    </AppShell>
   );
 }

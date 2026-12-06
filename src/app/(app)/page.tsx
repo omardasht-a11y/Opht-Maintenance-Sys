@@ -1,5 +1,21 @@
 import Link from "next/link";
 import { and, count, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  Wrench,
+  AlertTriangle,
+  UserCheck,
+  CalendarClock,
+  Gauge,
+  Award,
+  Package,
+  LifeBuoy,
+  Receipt,
+  Clock,
+  ShieldAlert,
+  Plus,
+  ArrowRight,
+  CheckCircle2,
+} from "lucide-react";
 import { db } from "@/db";
 import {
   calibrationRecords,
@@ -22,6 +38,11 @@ import {
   WORK_ORDER_PRIORITY_LABELS,
   WORK_ORDER_STATUS_LABELS,
 } from "@/lib/work-orders";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { Card, CardHeader, EmptyState } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
+import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 
 const OPEN_WO_STATUSES = [
   "open",
@@ -34,34 +55,6 @@ function addDaysIso(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
-}
-
-function Kpi({
-  label,
-  value,
-  href,
-  tone = "default",
-}: {
-  label: string;
-  value: number | string;
-  href: string;
-  tone?: "default" | "warn" | "danger";
-}) {
-  const toneClass =
-    tone === "danger"
-      ? "border-red-200 bg-red-50"
-      : tone === "warn"
-        ? "border-amber-200 bg-amber-50"
-        : "border-gray-200 bg-white";
-  return (
-    <Link
-      href={href}
-      className={`block rounded-lg border p-4 transition hover:shadow-sm ${toneClass}`}
-    >
-      <div className="text-xs font-medium text-gray-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold text-gray-900">{value}</div>
-    </Link>
-  );
 }
 
 export default async function DashboardPage() {
@@ -135,7 +128,6 @@ export default async function DashboardPage() {
       .from(parts)
       .leftJoin(stockLevels, eq(stockLevels.partId, parts.id))
       .groupBy(parts.id, parts.minStock),
-    // Latest calibration per in-service device (DISTINCT ON).
     db
       .selectDistinctOn([calibrationRecords.deviceId], {
         deviceId: calibrationRecords.deviceId,
@@ -197,137 +189,225 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">Dashboard</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Welcome back, {user.name}. Operational overview for {today}.
-        </p>
-      </div>
+      <PageHeader
+        title="Clinical Operations"
+        description={`Welcome back, ${user.name}. Live service, calibration, and inventory overview for ${today}.`}
+        actions={
+          <>
+            {can(user.role, "devices:write") && (
+              <Link href="/calibrations/new" className={buttonSecondaryClass}>
+                <Gauge className="h-4 w-4 text-[#0F766E]" />
+                Record calibration
+              </Link>
+            )}
+            {can(user.role, "devices:write") && (
+              <Link href="/work-orders/new" className={buttonClass}>
+                <Plus className="h-4 w-4" />
+                New work order
+              </Link>
+            )}
+          </>
+        }
+      />
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <Kpi label="Open work orders" value={openWo.n} href="/work-orders" />
-        <Kpi
-          label="High / urgent open"
+      {/* Primary KPI Grid */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Open work orders"
+          value={openWo.n}
+          sublabel="Active corrective & preventive jobs"
+          href="/work-orders"
+          icon={<Wrench className="h-4 w-4" />}
+          tone="default"
+        />
+        <StatCard
+          label="High / urgent priority"
           value={urgentWo.n}
+          sublabel="Requires immediate clinical attention"
           href="/work-orders?priority=urgent"
+          icon={<AlertTriangle className="h-4 w-4" />}
           tone={urgentWo.n > 0 ? "danger" : "default"}
         />
-        <Kpi
+        <StatCard
           label="Assigned to me"
           value={myWo.n}
+          sublabel="Your active field queue"
           href={`/work-orders?technician=${user.id}`}
+          icon={<UserCheck className="h-4 w-4" />}
+          tone="teal"
         />
-        <Kpi
-          label="PM due / overdue (no WO)"
+        <StatCard
+          label="PM due / overdue"
           value={overduePm.n}
+          sublabel="Scheduled occurrences awaiting WO"
           href="/pm"
+          icon={<CalendarClock className="h-4 w-4" />}
           tone={overduePm.n > 0 ? "warn" : "default"}
         />
-        <Kpi
-          label="Calibrations due ≤ 30 days"
-          value={calibrationsDue}
-          href="/calibrations"
-          tone={calibrationsDue > 0 ? "warn" : "default"}
-        />
-        <Kpi
-          label="Reference standards expiring ≤ 30 days"
-          value={expiringStandards.n}
-          href="/reference-standards"
-          tone={expiringStandards.n > 0 ? "warn" : "default"}
-        />
-        <Kpi
-          label="Parts at/below minimum"
-          value={lowStock}
-          href="/parts"
-          tone={lowStock > 0 ? "warn" : "default"}
-        />
-        <Kpi label="Open portal tickets" value={openTickets.n} href="/tickets" />
-        {showBilling && (
-          <>
-            <Kpi
-              label="Unpaid invoices"
-              value={`${unpaidRow.n} · ${Number(unpaidRow.total).toFixed(2)} USD`}
-              href="/invoices"
-            />
-            <Kpi
-              label="Overdue invoices"
-              value={unpaidRow.overdue}
-              href="/invoices"
-              tone={unpaidRow.overdue > 0 ? "danger" : "default"}
-            />
-          </>
-        )}
-        {showAdmin && (
-          <Kpi
-            label="Portal users awaiting approval"
-            value={pendingPortal.n}
-            href="/portal-users"
-            tone={pendingPortal.n > 0 ? "warn" : "default"}
-          />
-        )}
       </section>
 
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-gray-900">
-            Open work orders by priority
-          </h2>
-          <Link href="/work-orders" className="text-xs text-gray-600 underline">
-            View all
-          </Link>
-        </div>
-        <div className="mt-2 overflow-x-auto rounded-lg border border-gray-200 bg-white">
-          <table className="min-w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-                <th className="px-4 py-3 font-medium">Number</th>
-                <th className="px-4 py-3 font-medium">Device</th>
-                <th className="px-4 py-3 font-medium">Priority</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Technician</th>
-                <th className="px-4 py-3 font-medium">Opened</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentWo.map((wo) => (
-                <tr key={wo.id} className="border-b border-gray-100 last:border-0">
-                  <td className="px-4 py-3 font-medium">
-                    <Link href={`/work-orders/${wo.id}`} className="underline">
-                      {wo.number}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {wo.manufacturer} {wo.model}{" "}
-                    <span className="text-xs text-gray-400">
-                      S/N {wo.serialNumber}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {WORK_ORDER_PRIORITY_LABELS[wo.priority]}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {WORK_ORDER_STATUS_LABELS[wo.status]}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {wo.technician ?? "Unassigned"}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {wo.openedAt.toISOString().slice(0, 10)}
-                  </td>
-                </tr>
-              ))}
-              {recentWo.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                    No open work orders. 🎉
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* Secondary Compliance, Inventory & Billing Strip */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Calibrations due ≤ 30 days"
+          value={calibrationsDue}
+          sublabel="In-service ophthalmic devices"
+          href="/calibrations"
+          icon={<Gauge className="h-4 w-4" />}
+          tone={calibrationsDue > 0 ? "warn" : "teal"}
+        />
+        <StatCard
+          label="Standards expiring ≤ 30 days"
+          value={expiringStandards.n}
+          sublabel="Reference instrument certificates"
+          href="/reference-standards"
+          icon={<Award className="h-4 w-4" />}
+          tone={expiringStandards.n > 0 ? "warn" : "default"}
+        />
+        <StatCard
+          label="Parts at / below minimum"
+          value={lowStock}
+          sublabel="Reorder point alerts"
+          href="/parts"
+          icon={<Package className="h-4 w-4" />}
+          tone={lowStock > 0 ? "warn" : "default"}
+        />
+        <StatCard
+          label="Open portal tickets"
+          value={openTickets.n}
+          sublabel="Clinic-reported equipment issues"
+          href="/tickets"
+          icon={<LifeBuoy className="h-4 w-4" />}
+          tone={openTickets.n > 0 ? "teal" : "default"}
+        />
       </section>
+
+      {(showBilling || showAdmin) && (
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {showBilling && (
+            <>
+              <StatCard
+                label="Unpaid invoices"
+                value={`${Number(unpaidRow.total).toFixed(2)} USD`}
+                sublabel={`${unpaidRow.n} issued invoice${unpaidRow.n === 1 ? "" : "s"}`}
+                href="/invoices"
+                icon={<Receipt className="h-4 w-4" />}
+                tone="default"
+              />
+              <StatCard
+                label="Overdue invoices"
+                value={unpaidRow.overdue}
+                sublabel="Past due date"
+                href="/invoices"
+                icon={<Clock className="h-4 w-4" />}
+                tone={unpaidRow.overdue > 0 ? "danger" : "default"}
+              />
+            </>
+          )}
+          {showAdmin && (
+            <StatCard
+              label="Portal users awaiting approval"
+              value={pendingPortal.n}
+              sublabel="Pending client self-registrations"
+              href="/portal-users"
+              icon={<ShieldAlert className="h-4 w-4" />}
+              tone={pendingPortal.n > 0 ? "warn" : "default"}
+            />
+          )}
+        </section>
+      )}
+
+      {/* Prioritized Work Orders Queue */}
+      <Card>
+        <CardHeader
+          title="Priority work order queue"
+          description="Open corrective and preventive work orders sorted by urgency."
+          action={
+            <Link
+              href="/work-orders"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#0B2545]"
+            >
+              View all work orders
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+            </Link>
+          }
+        />
+        {recentWo.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-start text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-start">Ophthalmic device</th>
+                  <th className="px-5 py-3 text-start">Priority</th>
+                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">Assigned engineer</th>
+                  <th className="px-5 py-3 text-start">Opened</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {recentWo.map((wo) => (
+                  <tr
+                    key={wo.id}
+                    className="transition hover:bg-slate-50/70"
+                  >
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <Link
+                        href={`/work-orders/${wo.id}`}
+                        className="font-mono text-xs font-semibold text-[#0B2545] underline decoration-slate-300 underline-offset-4 hover:text-[#0F766E] hover:decoration-[#0F766E]"
+                      >
+                        {wo.number}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-slate-900">
+                        {wo.manufacturer} {wo.model}
+                      </div>
+                      <div className="font-mono text-xs text-slate-500">
+                        S/N {wo.serialNumber}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={WORK_ORDER_PRIORITY_LABELS[wo.priority]}
+                        tone={statusTone(wo.priority)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <StatusBadge
+                        label={WORK_ORDER_STATUS_LABELS[wo.status]}
+                        tone={statusTone(wo.status)}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-slate-600">
+                      {wo.technician ?? (
+                        <span className="text-slate-400">Unassigned</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-500">
+                      {wo.openedAt.toISOString().slice(0, 10)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+            title="All caught up"
+            description="There are no open work orders in the queue right now."
+            action={
+              can(user.role, "devices:write") ? (
+                <Link href="/work-orders/new" className={buttonClass}>
+                  <Plus className="h-4 w-4" />
+                  Create work order
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </Card>
     </div>
   );
 }
-

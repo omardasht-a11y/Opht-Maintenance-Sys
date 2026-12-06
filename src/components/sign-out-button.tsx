@@ -1,6 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
+import { LogOut } from "lucide-react";
 import { clearOfflineData } from "@/lib/offline/db";
 
 export default function SignOutButton() {
@@ -19,10 +20,13 @@ export default function SignOutButton() {
 
   return (
     <button
+      type="button"
       onClick={handleSignOut}
-      className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+      title="Sign out"
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
     >
-      Sign out
+      <LogOut className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">Sign out</span>
     </button>
   );
 }
