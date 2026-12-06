@@ -1,6 +1,6 @@
 /**
- * Minimal RFC-4180-style CSV parser: handles quoted fields, escaped quotes
- * and CRLF. Returns rows of string cells; the caller validates content.
+ * RFC-4180-compliant CSV parser: handles quoted fields (only when the quote
+ * opens the field), escaped double quotes, and CRLF/LF line endings.
  */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -27,7 +27,7 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
 
-    if (char === '"') {
+    if (char === '"' && field.length === 0) {
       inQuotes = true;
     } else if (char === ",") {
       row.push(field);
@@ -68,4 +68,17 @@ export function cell(
   if (idx === null) return undefined;
   const value = row[idx]?.trim();
   return value === "" ? undefined : value;
+}
+
+/**
+ * Escapes a value for safe CSV export, neutralizing spreadsheet formula
+ * injection (=, +, -, @, tab, CR) and quoting cells with commas/quotes/newlines.
+ */
+export function escapeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }

@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { requirePortalUser } from "@/lib/session";
 import SignOutButton from "@/components/sign-out-button";
+import { AppNav, type NavItem } from "@/components/app-nav";
+
+const ITEMS: NavItem[] = [
+  { href: "/portal", label: "Overview" },
+  { href: "/portal/devices", label: "Devices" },
+  { href: "/portal/work-orders", label: "Work orders" },
+  { href: "/portal/tickets", label: "Tickets" },
+  { href: "/portal/invoices", label: "Invoices" },
+];
 
 export default async function PortalLayout({
   children,
@@ -11,30 +20,17 @@ export default async function PortalLayout({
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <span className="text-sm font-semibold text-gray-900">
-            Opht Maintenance Pro <span className="text-gray-400">· Client portal</span>
-          </span>
-          <nav className="hidden items-center gap-4 text-sm md:flex">
-            <Link href="/portal" className="text-gray-600 hover:text-gray-900">
-              Overview
+      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-4">
+            <Link href="/portal" className="text-sm font-semibold text-gray-900">
+              Opht Maintenance Pro{" "}
+              <span className="hidden text-gray-400 sm:inline">· Client portal</span>
             </Link>
-            <Link href="/portal/devices" className="text-gray-600 hover:text-gray-900">
-              Devices
-            </Link>
-            <Link href="/portal/work-orders" className="text-gray-600 hover:text-gray-900">
-              Work orders
-            </Link>
-            <Link href="/portal/tickets" className="text-gray-600 hover:text-gray-900">
-              Tickets
-            </Link>
-            <Link href="/portal/invoices" className="text-gray-600 hover:text-gray-900">
-              Invoices
-            </Link>
-          </nav>
-          <div className="flex items-center gap-4 text-sm">
-            <span className="text-gray-600">{user.name}</span>
+            <AppNav items={ITEMS} />
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            <span className="hidden text-gray-600 sm:inline">{user.name}</span>
             <SignOutButton />
           </div>
         </div>

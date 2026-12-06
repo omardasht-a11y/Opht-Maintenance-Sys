@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { offlineDb, OP_TYPE_LABELS, pendingOpCount, rejectedOpCount } from "@/lib/offline/db";
 import { dismissRejectedOp, flushOutbox, retryRejectedOp } from "@/lib/offline/sync";
-import { buttonClass } from "@/lib/form-state";
 
 /**
  * Sync status for the technician: how many field entries are queued, a sync
@@ -20,6 +19,7 @@ export function SyncIndicator() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [showRejected, setShowRejected] = useState(false);
+  const busyRef = useRef(false);
 
   const refreshCounts = useCallback(async () => {
     setPending(await pendingOpCount());
@@ -27,7 +27,8 @@ export function SyncIndicator() {
   }, []);
 
   const sync = useCallback(async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setMessage(null);
     try {
@@ -46,30 +47,31 @@ export function SyncIndicator() {
         setMessage(outcome.error);
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
       await refreshCounts();
     }
-  }, [busy, refreshCounts, router]);
+  }, [refreshCounts, router]);
 
   useEffect(() => {
     setOnline(navigator.onLine);
-    refreshCounts();
+    void refreshCounts();
 
     const onOnline = () => {
       setOnline(true);
-      sync();
+      void sync();
     };
     const onOffline = () => setOnline(false);
     const onQueued = () => {
-      refreshCounts();
-      sync();
+      void refreshCounts();
+      void sync();
     };
 
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     window.addEventListener("opht:op-queued", onQueued);
     const interval = setInterval(() => {
-      if (navigator.onLine) sync();
+      if (navigator.onLine) void sync();
     }, 30_000);
 
     return () => {
@@ -78,8 +80,7 @@ export function SyncIndicator() {
       window.removeEventListener("opht:op-queued", onQueued);
       clearInterval(interval);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshCounts, sync]);
 
   return (
     <div className="relative flex items-center gap-2 text-xs">
@@ -94,7 +95,7 @@ export function SyncIndicator() {
       {pending > 0 && (
         <button
           type="button"
-          onClick={sync}
+          onClick={() => void sync()}
           disabled={busy}
           className="rounded bg-amber-50 px-2 py-0.5 text-amber-700 hover:bg-amber-100 disabled:opacity-60"
         >
@@ -117,7 +118,7 @@ export function SyncIndicator() {
           <p className="text-xs font-medium text-gray-900">
             Rejected by the server
           </p>
-          <RejectedList onDone={refreshCounts} />
+          <RejectedList onDone={() => void refreshCounts()} />
         </div>
       )}
     </div>

@@ -13,6 +13,7 @@ import {
   users,
 } from "@/db/schema";
 import { requireStaffUser } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 import {
   TICKET_PRIORITY_LABELS,
   TICKET_STATUS_LABELS,
@@ -26,6 +27,7 @@ export default async function TicketDetailPage({
 }) {
   await requireStaffUser();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [ticket] = await db
     .select({

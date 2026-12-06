@@ -8,6 +8,12 @@ import {
   TICKET_STATUS_LABELS,
 } from "@/lib/tickets";
 import { buttonClass } from "@/lib/form-state";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
 const STATUS_STYLES: Record<string, string> = {
   open: "bg-blue-50 text-blue-700",
@@ -23,10 +29,16 @@ const PRIORITY_STYLES: Record<string, string> = {
   urgent: "bg-red-50 text-red-700",
 };
 
-export default async function TicketsPage() {
+export default async function TicketsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   await requireStaffUser();
+  const { page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: tickets.id,
       number: tickets.number,
@@ -41,7 +53,12 @@ export default async function TicketsPage() {
     .from(tickets)
     .innerJoin(clients, eq(tickets.clientId, clients.id))
     .innerJoin(users, eq(tickets.clientUserId, users.id))
-    .orderBy(desc(tickets.createdAt));
+    .orderBy(desc(tickets.createdAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
     <div>
@@ -121,6 +138,8 @@ export default async function TicketsPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination basePath="/tickets" params={{}} page={page} hasMore={hasMore} />
 
       <p className="mt-3 text-sm text-gray-500">
         Need to grant a client access?{" "}

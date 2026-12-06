@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { invoiceLines, invoices } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 
 export default async function PortalInvoiceDetailPage({
   params,
@@ -12,6 +13,7 @@ export default async function PortalInvoiceDetailPage({
 }) {
   const user = await requirePortalUser();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [invoice] = await db
     .select()

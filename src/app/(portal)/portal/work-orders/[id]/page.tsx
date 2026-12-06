@@ -12,6 +12,7 @@ import {
   workOrders,
 } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 
 /**
  * Full work-order record for the client: everything the service team sees,
@@ -24,6 +25,7 @@ export default async function PortalWorkOrderDetailPage({
 }) {
   const user = await requirePortalUser();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [wo] = await db
     .select({

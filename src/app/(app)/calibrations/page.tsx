@@ -13,12 +13,24 @@ import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { todayIso } from "@/lib/pm";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
-export default async function CalibrationsPage() {
+export default async function CalibrationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const user = await requirePermission("devices:read");
+  const { page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
   const today = todayIso();
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: calibrationRecords.id,
       result: calibrationRecords.result,
@@ -43,7 +55,12 @@ export default async function CalibrationsPage() {
     )
     .leftJoin(users, eq(calibrationRecords.performedByUserId, users.id))
     .leftJoin(workOrders, eq(calibrationRecords.workOrderId, workOrders.id))
-    .orderBy(desc(calibrationRecords.performedAt));
+    .orderBy(desc(calibrationRecords.performedAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
     <div>
@@ -170,6 +187,7 @@ export default async function CalibrationsPage() {
           </tbody>
         </table>
       </div>
+      <Pagination basePath="/calibrations" params={{}} page={page} hasMore={hasMore} />
     </div>
   );
 }

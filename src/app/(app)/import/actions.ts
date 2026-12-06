@@ -83,18 +83,27 @@ async function findOrCreateDeviceModel(
   return created.id;
 }
 
+const MAX_IMPORT_ROWS = 2000;
+
 export async function importCsv(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const user = await requirePermission("clients:write");
-
   const entity = formData.get("entity") as ImportEntity | null;
   const file = formData.get("file") as File | null;
 
   if (!entity || !(entity in IMPORT_TEMPLATES)) {
     return { error: "Choose what you are importing." };
   }
+
+  const requiredPerm =
+    entity === "clients"
+      ? "clients:write"
+      : entity === "sites"
+        ? "sites:write"
+        : "devices:write";
+  const user = await requirePermission(requiredPerm);
+
   if (!file || file.size === 0) {
     return { error: "Choose a CSV file." };
   }
@@ -105,6 +114,11 @@ export async function importCsv(
   const rows = parseCsv(await file.text());
   if (rows.length < 2) {
     return { error: "The file needs a header row and at least one data row." };
+  }
+  if (rows.length - 1 > MAX_IMPORT_ROWS) {
+    return {
+      error: `Too many rows (${rows.length - 1}). Split into files of at most ${MAX_IMPORT_ROWS} rows.`,
+    };
   }
 
   const headersRow = rows[0];
@@ -182,10 +196,10 @@ export async function importCsv(
         await db
           .update(sites)
           .set({
-            address: get("address") ?? null,
-            city: get("city") ?? null,
-            country: get("country") ?? null,
-            phone: get("phone") ?? null,
+            address: data.address ?? null,
+            city: data.city ?? null,
+            country: data.country ?? null,
+            phone: data.phone ?? null,
             updatedAt: new Date(),
           })
           .where(eq(sites.id, siteId));

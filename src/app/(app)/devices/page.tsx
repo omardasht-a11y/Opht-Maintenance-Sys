@@ -6,14 +6,23 @@ import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { DEVICE_STATUS_LABELS } from "@/lib/labels";
+import { isUuid } from "@/lib/db-errors";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
 export default async function DevicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ site?: string }>;
+  searchParams: Promise<{ site?: string; page?: string }>;
 }) {
   const user = await requirePermission("devices:read");
-  const { site: siteFilter } = await searchParams;
+  const { site: siteFilter, page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
+  const validSite = siteFilter && isUuid(siteFilter) ? siteFilter : undefined;
 
   const baseQuery = db
     .select({
@@ -31,11 +40,14 @@ export default async function DevicesPage({
     .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
     .innerJoin(sites, eq(devices.siteId, sites.id))
     .innerJoin(clients, eq(sites.clientId, clients.id))
-    .orderBy(desc(devices.createdAt));
+    .where(validSite ? eq(devices.siteId, validSite) : undefined)
+    .orderBy(desc(devices.createdAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
 
-  const rows = siteFilter
-    ? await baseQuery.where(eq(devices.siteId, siteFilter))
-    : await baseQuery;
+  const fetched = await baseQuery;
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
     <div>
@@ -96,6 +108,12 @@ export default async function DevicesPage({
           </tbody>
         </table>
       </div>
+      <Pagination
+        basePath="/devices"
+        params={{ site: validSite }}
+        page={page}
+        hasMore={hasMore}
+      />
     </div>
   );
 }

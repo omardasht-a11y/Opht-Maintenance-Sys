@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { computeDuePeriods, computeInvoiceTotals } from "@/lib/billing";
 import { can } from "@/lib/rbac";
+import { escapeCsvCell, parseCsv } from "@/lib/csv";
+import { nextDueDate } from "@/lib/pm";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   DomainError,
   isValidIsoDate,
@@ -99,5 +102,41 @@ describe("db-errors & validation helpers", () => {
     expect(safeDispositionFilename('INV-001"\r\nX-Injected: 1')).toBe(
       "INV-001___X-Injected__1",
     );
+  });
+});
+
+describe("csv parser and formula escaping", () => {
+  it("treats mid-field quotes as literal characters instead of swallowing commas", () => {
+    const rows = parseCsv('name,notes\r\n24" Monitor,OK\r\n"Quoted, ""item""",Done');
+    expect(rows).toEqual([
+      ["name", "notes"],
+      ['24" Monitor', "OK"],
+      ['Quoted, "item"', "Done"],
+    ]);
+  });
+
+  it("neutralizes spreadsheet formula prefixes and escapes commas/quotes", () => {
+    expect(escapeCsvCell("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0");
+    expect(escapeCsvCell("+1+2")).toBe("'+1+2");
+    expect(escapeCsvCell("-10")).toBe("'-10");
+    expect(escapeCsvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+    expect(escapeCsvCell('hello, "world"')).toBe('"hello, ""world"""');
+  });
+});
+
+describe("pm: nextDueDate (UTC-safe)", () => {
+  it("adds interval days in UTC across month and year boundaries", () => {
+    expect(nextDueDate(new Date("2026-12-30T23:30:00Z"), 5)).toBe("2027-01-04");
+  });
+});
+
+describe("rate-limit", () => {
+  it("allows up to limit requests in window and blocks excess", () => {
+    const key = `test:${crypto.randomUUID()}`;
+    expect(checkRateLimit(key, { limit: 2, windowMs: 60_000 }).allowed).toBe(true);
+    expect(checkRateLimit(key, { limit: 2, windowMs: 60_000 }).allowed).toBe(true);
+    const third = checkRateLimit(key, { limit: 2, windowMs: 60_000 });
+    expect(third.allowed).toBe(false);
+    expect(third.retryAfterSec).toBeGreaterThan(0);
   });
 });

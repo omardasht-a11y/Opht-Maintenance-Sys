@@ -5,6 +5,12 @@ import { clients, invoices } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
 const STATUS_STYLES: Record<string, string> = {
   draft: "bg-gray-100 text-gray-700",
@@ -13,10 +19,16 @@ const STATUS_STYLES: Record<string, string> = {
   void: "bg-red-50 text-red-700",
 };
 
-export default async function InvoicesPage() {
+export default async function InvoicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const user = await requirePermission("billing:read");
+  const { page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: invoices.id,
       number: invoices.number,
@@ -28,7 +40,12 @@ export default async function InvoicesPage() {
     })
     .from(invoices)
     .innerJoin(clients, eq(invoices.clientId, clients.id))
-    .orderBy(desc(invoices.createdAt));
+    .orderBy(desc(invoices.createdAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
     <div>
@@ -101,6 +118,7 @@ export default async function InvoicesPage() {
           </tbody>
         </table>
       </div>
+      <Pagination basePath="/invoices" params={{}} page={page} hasMore={hasMore} />
     </div>
   );
 }

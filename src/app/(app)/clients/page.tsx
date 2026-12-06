@@ -5,11 +5,23 @@ import { clients, sites, devices } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
-export default async function ClientsPage() {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const user = await requirePermission("clients:read");
+  const { page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: clients.id,
       name: clients.name,
@@ -20,7 +32,12 @@ export default async function ClientsPage() {
       deviceCount: sql<number>`(select count(*) from ${devices} join ${sites} on ${devices.siteId} = ${sites.id} where ${sites.clientId} = ${clients.id})`,
     })
     .from(clients)
-    .orderBy(desc(clients.createdAt));
+    .orderBy(desc(clients.createdAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   return (
     <div>
@@ -75,6 +92,7 @@ export default async function ClientsPage() {
           </tbody>
         </table>
       </div>
+      <Pagination basePath="/clients" params={{}} page={page} hasMore={hasMore} />
     </div>
   );
 }

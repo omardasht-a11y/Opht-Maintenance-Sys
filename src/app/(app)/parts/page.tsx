@@ -5,11 +5,23 @@ import { parts, stockLevels } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 
-export default async function PartsPage() {
+export default async function PartsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const user = await requirePermission("devices:read");
+  const { page: rawPage } = await searchParams;
+  const page = parsePage(rawPage);
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: parts.id,
       name: parts.name,
@@ -20,7 +32,12 @@ export default async function PartsPage() {
       totalOnHand: sql<number>`coalesce((select sum(${stockLevels.quantity})::int from ${stockLevels} where ${stockLevels.partId} = ${parts.id}), 0)`,
     })
     .from(parts)
-    .orderBy(asc(parts.name));
+    .orderBy(asc(parts.name))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   const lowStockCount = rows.filter((r) => r.totalOnHand <= r.minStock).length;
 
@@ -109,6 +126,7 @@ export default async function PartsPage() {
           </tbody>
         </table>
       </div>
+      <Pagination basePath="/parts" params={{}} page={page} hasMore={hasMore} />
     </div>
   );
 }

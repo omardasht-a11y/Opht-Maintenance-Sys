@@ -11,6 +11,7 @@ import {
   sites,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 import { can } from "@/lib/rbac";
 import { dueContractFees } from "@/lib/billing";
 import { ContractActions } from "./contract-actions";
@@ -24,6 +25,7 @@ export default async function ContractDetailPage({
 }) {
   const user = await requirePermission("billing:read");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [contract] = await db
     .select({

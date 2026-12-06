@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, invoiceLines, invoices, workOrders } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 import { can } from "@/lib/rbac";
 import { InvoiceActions } from "./invoice-actions";
 
@@ -28,6 +29,7 @@ export default async function InvoiceDetailPage({
 }) {
   const user = await requirePermission("billing:read");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [invoice] = await db
     .select({

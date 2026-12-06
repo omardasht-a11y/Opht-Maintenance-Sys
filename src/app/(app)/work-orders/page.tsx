@@ -8,10 +8,18 @@ import {
   sites,
   users,
   workOrders,
+  workOrderPriorityEnum,
   workOrderStatusEnum,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { buttonClass } from "@/lib/form-state";
+import { isUuid } from "@/lib/db-errors";
+import {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  pageOffset,
+  parsePage,
+} from "@/components/pagination";
 import {
   WORK_ORDER_PRIORITY_LABELS,
   WORK_ORDER_STATUS_LABELS,
@@ -20,10 +28,21 @@ import {
 export default async function WorkOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; technician?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    technician?: string;
+    priority?: string;
+    page?: string;
+  }>;
 }) {
   await requirePermission("devices:read");
-  const { status: statusFilter, technician: techFilter } = await searchParams;
+  const {
+    status: statusFilter,
+    technician: techFilter,
+    priority: priorityFilter,
+    page: rawPage,
+  } = await searchParams;
+  const page = parsePage(rawPage);
 
   const conditions: SQL[] = [];
   if (
@@ -32,11 +51,17 @@ export default async function WorkOrdersPage({
   ) {
     conditions.push(eq(workOrders.status, statusFilter as never));
   }
-  if (techFilter) {
+  if (
+    priorityFilter &&
+    (workOrderPriorityEnum.enumValues as readonly string[]).includes(priorityFilter)
+  ) {
+    conditions.push(eq(workOrders.priority, priorityFilter as never));
+  }
+  if (techFilter && isUuid(techFilter)) {
     conditions.push(eq(workOrders.assignedTechnicianId, techFilter));
   }
 
-  const rows = await db
+  const fetched = await db
     .select({
       id: workOrders.id,
       number: workOrders.number,
@@ -57,12 +82,17 @@ export default async function WorkOrdersPage({
     .innerJoin(clients, eq(sites.clientId, clients.id))
     .leftJoin(users, eq(workOrders.assignedTechnicianId, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(workOrders.openedAt));
+    .orderBy(desc(workOrders.openedAt))
+    .limit(DEFAULT_PAGE_SIZE + 1)
+    .offset(pageOffset(page));
+
+  const hasMore = fetched.length > DEFAULT_PAGE_SIZE;
+  const rows = fetched.slice(0, DEFAULT_PAGE_SIZE);
 
   const technicians = await db
     .select({ id: users.id, name: users.name })
     .from(users)
-    .where(eq(users.role, "technician"));
+    .where(and(eq(users.role, "technician"), eq(users.active, true)));
 
   return (
     <div>
@@ -106,6 +136,24 @@ export default async function WorkOrdersPage({
             {technicians.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="priority" className="block text-xs text-gray-500">
+            Priority
+          </label>
+          <select
+            id="priority"
+            name="priority"
+            defaultValue={priorityFilter ?? ""}
+            className="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+          >
+            <option value="">All</option>
+            {workOrderPriorityEnum.enumValues.map((p) => (
+              <option key={p} value={p}>
+                {WORK_ORDER_PRIORITY_LABELS[p]}
               </option>
             ))}
           </select>
@@ -173,6 +221,16 @@ export default async function WorkOrdersPage({
           </tbody>
         </table>
       </div>
+      <Pagination
+        basePath="/work-orders"
+        params={{
+          status: statusFilter,
+          technician: techFilter,
+          priority: priorityFilter,
+        }}
+        page={page}
+        hasMore={hasMore}
+      />
     </div>
   );
 }

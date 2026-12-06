@@ -22,6 +22,7 @@ import {
   stockLocations,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
 import { nextStatuses, WORK_ORDER_PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
 import {
   AssignForm,
@@ -45,6 +46,7 @@ export default async function WorkOrderDetailPage({
 }) {
   await requirePermission("devices:read");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const [wo] = await db
     .select({
