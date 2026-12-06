@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { stockLocations, stockLevels } from "@/db/schema";
+import { stockLocations } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
@@ -15,8 +15,8 @@ export default async function StockLocationsPage() {
       name: stockLocations.name,
       type: stockLocations.type,
       active: stockLocations.active,
-      distinctParts: sql<number>`coalesce((select count(*)::int from ${stockLevels} where ${stockLevels.locationId} = ${stockLocations.id} and ${stockLevels.quantity} <> 0), 0)`,
-      totalUnits: sql<number>`coalesce((select sum(${stockLevels.quantity})::int from ${stockLevels} where ${stockLevels.locationId} = ${stockLocations.id}), 0)`,
+      distinctParts: sql<number>`coalesce((select count(*)::int from "stock_levels" where "stock_levels"."location_id" = "stock_locations"."id" and "stock_levels"."quantity" <> 0), 0)`,
+      totalUnits: sql<number>`coalesce((select sum("stock_levels"."quantity")::int from "stock_levels" where "stock_levels"."location_id" = "stock_locations"."id"), 0)`,
     })
     .from(stockLocations)
     .orderBy(asc(stockLocations.name));

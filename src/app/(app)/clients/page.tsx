@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { desc, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, sites, devices } from "@/db/schema";
+import { clients } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
@@ -28,8 +28,8 @@ export default async function ClientsPage({
       contactName: clients.contactName,
       email: clients.email,
       phone: clients.phone,
-      siteCount: sql<number>`(select count(*) from ${sites} where ${sites.clientId} = ${clients.id})`,
-      deviceCount: sql<number>`(select count(*) from ${devices} join ${sites} on ${devices.siteId} = ${sites.id} where ${sites.clientId} = ${clients.id})`,
+      siteCount: sql<number>`(select count(*)::int from "sites" where "sites"."client_id" = "clients"."id")`,
+      deviceCount: sql<number>`(select count(*)::int from "devices" join "sites" on "devices"."site_id" = "sites"."id" where "sites"."client_id" = "clients"."id")`,
     })
     .from(clients)
     .orderBy(desc(clients.createdAt))

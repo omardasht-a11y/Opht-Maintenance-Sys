@@ -13,7 +13,6 @@ import {
   workOrders,
   calibrationRecords,
   parts,
-  stockLevels,
 } from "@/db/schema";
 import { recordAudit } from "@/db/audit";
 import { nextWorkOrderNumber } from "@/lib/wo-number";
@@ -214,7 +213,7 @@ export async function GET(request: Request) {
       partNumber: parts.partNumber,
       minStock: parts.minStock,
       totalOnHand:
-        sql<number>`coalesce((select sum(${stockLevels.quantity})::int from ${stockLevels} where ${stockLevels.partId} = ${parts.id}), 0)`,
+        sql<number>`coalesce((select sum("stock_levels"."quantity")::int from "stock_levels" where "stock_levels"."part_id" = "parts"."id"), 0)`,
     })
     .from(parts)
     .orderBy(asc(parts.name));

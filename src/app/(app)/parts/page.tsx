@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { parts, stockLevels } from "@/db/schema";
+import { parts } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
@@ -29,7 +29,7 @@ export default async function PartsPage({
       manufacturer: parts.manufacturer,
       unitCostUsd: parts.unitCostUsd,
       minStock: parts.minStock,
-      totalOnHand: sql<number>`coalesce((select sum(${stockLevels.quantity})::int from ${stockLevels} where ${stockLevels.partId} = ${parts.id}), 0)`,
+      totalOnHand: sql<number>`coalesce((select sum("stock_levels"."quantity")::int from "stock_levels" where "stock_levels"."part_id" = "parts"."id"), 0)`,
     })
     .from(parts)
     .orderBy(asc(parts.name))

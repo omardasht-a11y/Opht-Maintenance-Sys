@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { pmTemplates, pmTemplateItems } from "@/db/schema";
+import { pmTemplates } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
@@ -17,7 +17,7 @@ export default async function PmTemplatesPage() {
       deviceCategory: pmTemplates.deviceCategory,
       version: pmTemplates.version,
       active: pmTemplates.active,
-      itemCount: sql<number>`(select count(*)::int from ${pmTemplateItems} where ${pmTemplateItems.templateId} = ${pmTemplates.id})`,
+      itemCount: sql<number>`(select count(*)::int from "pm_template_items" where "pm_template_items"."template_id" = "pm_templates"."id")`,
     })
     .from(pmTemplates)
     .orderBy(asc(pmTemplates.name));
