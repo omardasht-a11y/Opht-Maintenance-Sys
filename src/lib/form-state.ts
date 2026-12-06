@@ -4,7 +4,7 @@ export type ActionState = {
 };
 
 export const inputClass =
-  "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-900 focus:outline-none";
+  "mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none";
 
 export const labelClass = "block text-sm font-medium text-gray-700";
 
