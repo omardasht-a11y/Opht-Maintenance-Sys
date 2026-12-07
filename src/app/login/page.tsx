@@ -76,9 +76,17 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <label htmlFor="password" className={labelClass}>
-            {t("auth.password")}
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="password" className={labelClass}>
+              {t("auth.password")}
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-[#0F766E] transition hover:text-[#0B2545] hover:underline underline-offset-4"
+            >
+              {isAr ? "نسيت كلمة المرور؟" : "Forgot password?"}
+            </Link>
+          </div>
           <div className="relative mt-1.5">
             <input
               id="password"

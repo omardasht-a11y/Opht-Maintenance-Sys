@@ -5,7 +5,13 @@ import { authConfig } from "@/auth.config";
 // lives in auth.ts, used only by route handlers and server actions).
 const { auth } = NextAuth(authConfig);
 
-const PUBLIC_PATHS = ["/login", "/register", "/offline"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/offline",
+];
 const PUBLIC_API_PREFIXES = ["/api/auth", "/api/cron/", "/api/health"];
 
 export default auth((req) => {
