@@ -1,5 +1,5 @@
 /*
- * Service worker for Opht Maintenance Pro.
+ * Service worker for Opht Maintenance Sys.
  *
  * Security-first caching policy:
  * - Only public static assets (/_next/static/*, icons, manifest, /offline)

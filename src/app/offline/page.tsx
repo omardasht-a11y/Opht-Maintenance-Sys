@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/ui/brand-mark";
 import { buttonClass } from "@/lib/form-state";
 import { getI18n } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Offline — Opht Maintenance Pro" };
+export const metadata: Metadata = { title: "Offline — Opht Maintenance Sys" };
 
 export default async function OfflinePage() {
   const { locale, t } = await getI18n();

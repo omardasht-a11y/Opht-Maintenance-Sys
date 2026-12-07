@@ -135,7 +135,7 @@ function InvoicePdf({
         <View>
           <Text style={s.company}>
             {invoice.company.name ??
-              (isAr ? "أوفت لصيانة أجهزة العيون" : "Opht Maintenance Pro")}
+              (isAr ? "أوفت لصيانة أجهزة العيون" : "Opht Maintenance Sys")}
           </Text>
           {invoice.company.address && (
             <Text style={s.companyMeta}>{invoice.company.address}</Text>

@@ -1,5 +1,5 @@
 {
-  "name": "Opht Maintenance Pro",
+  "name": "Opht Maintenance Sys",
   "short_name": "Opht Maint",
   "description": "Maintenance management for ophthalmology devices: work orders, PM checklists, calibrations and parts, online or offline.",
   "start_url": "/work-orders",

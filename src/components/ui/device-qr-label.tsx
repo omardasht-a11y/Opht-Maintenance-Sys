@@ -77,7 +77,7 @@ export function DeviceQrLabel({
 </head>
 <body>
   <div class="sticker">
-    <div class="brand">OPHT MAINTENANCE PRO</div>
+    <div class="brand">OPHT MAINTENANCE SYS</div>
     <div class="title">${safe(deviceName)}</div>
     <div class="meta">${safe(clientName)} · ${safe(siteName)}</div>
     <img class="qr" src="${dataUrl}" alt="QR" />

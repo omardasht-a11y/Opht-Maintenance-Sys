@@ -16,7 +16,7 @@ export const MESSAGES: Record<Locale, Record<string, string>> = {
   en: {
     // Brand & Shell
     "brand.name": "Opht Maintenance",
-    "brand.fullName": "Opht Maintenance Pro",
+    "brand.fullName": "Opht Maintenance Sys",
     "brand.staffSubtitle": "Ophthalmic Clinical Engineering",
     "brand.portalSubtitle": "Clinic & Hospital Service Portal",
     "brand.portalRole": "Client Portal",

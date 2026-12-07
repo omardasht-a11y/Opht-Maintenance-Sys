@@ -16,7 +16,7 @@ import { LocaleProvider } from "@/lib/i18n/client";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Opht Maintenance Pro",
+  title: "Opht Maintenance Sys",
   description:
     "Clinical engineering and maintenance management for ophthalmic medical devices",
   manifest: "/manifest.webmanifest",

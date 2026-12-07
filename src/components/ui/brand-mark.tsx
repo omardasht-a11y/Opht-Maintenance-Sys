@@ -1,5 +1,5 @@
 /**
- * Opht Maintenance Pro geometric mark: concentric optical lens rings with
+ * Opht Maintenance Sys geometric mark: concentric optical lens rings with
  * calibrated reticle ticks inspired by ophthalmic slit-lamp & OCT optics.
  */
 export function BrandMark({
