@@ -8,40 +8,45 @@ import {
   updateStaffRole,
 } from "./actions";
 import type { ActionState } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const INITIAL: ActionState = {};
 
 export function CreateStaffUserForm() {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(createStaffUser, INITIAL);
 
   return (
     <form
       action={action}
-      className="rounded-lg border border-gray-200 bg-white p-4 space-y-4"
+      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0D1A2D]"
     >
-      <h2 className="text-sm font-medium text-gray-900">Add staff user</h2>
+      <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        {isAr ? "إضافة مستخدم للفريق" : "Add staff user"}
+      </h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label
             htmlFor="staff-name"
-            className="block text-xs font-medium text-gray-700"
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
           >
-            Full name
+            {isAr ? "الاسم الكامل" : "Full name"}
           </label>
           <input
             id="staff-name"
             name="name"
             required
             maxLength={120}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
           />
         </div>
         <div>
           <label
             htmlFor="staff-email"
-            className="block text-xs font-medium text-gray-700"
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
           >
-            Email
+            {isAr ? "البريد الإلكتروني" : "Email"}
           </label>
           <input
             id="staff-email"
@@ -49,33 +54,37 @@ export function CreateStaffUserForm() {
             type="email"
             required
             maxLength={255}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
           />
         </div>
         <div>
           <label
             htmlFor="staff-role"
-            className="block text-xs font-medium text-gray-700"
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
           >
-            Role
+            {isAr ? "الدور الوظيفي" : "Role"}
           </label>
           <select
             id="staff-role"
             name="role"
             defaultValue="technician"
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
           >
-            <option value="technician">Technician</option>
-            <option value="service_manager">Service Manager</option>
-            <option value="admin">Admin</option>
+            <option value="technician">{isAr ? "فني صيانة" : "Technician"}</option>
+            <option value="service_manager">
+              {isAr ? "مدير الخدمة" : "Service Manager"}
+            </option>
+            <option value="admin">{isAr ? "مدير النظام" : "Admin"}</option>
           </select>
         </div>
         <div>
           <label
             htmlFor="staff-password"
-            className="block text-xs font-medium text-gray-700"
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
           >
-            Initial password (min 12 chars)
+            {isAr
+              ? "كلمة المرور المبدئية (12 حرفاً على الأقل)"
+              : "Initial password (min 12 chars)"}
           </label>
           <input
             id="staff-password"
@@ -84,20 +93,26 @@ export function CreateStaffUserForm() {
             required
             minLength={12}
             maxLength={100}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
           />
         </div>
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-      {state.success && <p className="text-sm text-green-700">{state.success}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
+      {state.success && <p className="text-sm text-emerald-700">{state.success}</p>}
 
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-gray-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+        className="rounded-lg bg-[#0B2545] px-4 py-2 text-sm font-medium text-white hover:bg-[#133560] disabled:opacity-50"
       >
-        {pending ? "Creating…" : "Create staff user"}
+        {pending
+          ? isAr
+            ? "جارٍ الإنشاء..."
+            : "Creating…"
+          : isAr
+            ? "إنشاء مستخدم"
+            : "Create staff user"}
       </button>
     </form>
   );
@@ -110,6 +125,8 @@ export function StaffRoleSelect({
   userId: string;
   currentRole: "admin" | "service_manager" | "technician";
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(updateStaffRole, INITIAL);
 
   return (
@@ -118,21 +135,23 @@ export function StaffRoleSelect({
       <select
         name="role"
         defaultValue={currentRole}
-        aria-label="Staff role"
-        className="rounded border border-gray-300 px-2 py-1 text-xs"
+        aria-label={isAr ? "دور الموظف" : "Staff role"}
+        className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-[#0B1526]"
       >
-        <option value="technician">Technician</option>
-        <option value="service_manager">Service Manager</option>
-        <option value="admin">Admin</option>
+        <option value="technician">{isAr ? "فني صيانة" : "Technician"}</option>
+        <option value="service_manager">
+          {isAr ? "مدير الخدمة" : "Service Manager"}
+        </option>
+        <option value="admin">{isAr ? "مدير النظام" : "Admin"}</option>
       </select>
       <button
         type="submit"
         disabled={pending}
-        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
       >
-        {pending ? "…" : "Save"}
+        {pending ? "…" : isAr ? "حفظ" : "Save"}
       </button>
-      {state.error && <span className="text-xs text-red-600">{state.error}</span>}
+      {state.error && <span className="text-xs text-rose-600">{state.error}</span>}
     </form>
   );
 }
@@ -146,6 +165,8 @@ export function ToggleActiveButton({
   active: boolean;
   disabled?: boolean;
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(toggleStaffActive, INITIAL);
 
   return (
@@ -157,18 +178,28 @@ export function ToggleActiveButton({
         disabled={pending || disabled}
         className={`rounded border px-2 py-1 text-xs disabled:opacity-50 ${
           active
-            ? "border-red-200 text-red-700 hover:bg-red-50"
-            : "border-green-200 text-green-700 hover:bg-green-50"
+            ? "border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/15"
+            : "border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
         }`}
       >
-        {pending ? "…" : active ? "Deactivate" : "Reactivate"}
+        {pending
+          ? "…"
+          : active
+            ? isAr
+              ? "تعطيل"
+              : "Deactivate"
+            : isAr
+              ? "إعادة تفعيل"
+              : "Reactivate"}
       </button>
-      {state.error && <span className="text-xs text-red-600">{state.error}</span>}
+      {state.error && <span className="text-xs text-rose-600">{state.error}</span>}
     </form>
   );
 }
 
 export function ResetPasswordInline({ userId }: { userId: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(resetStaffPassword, INITIAL);
 
@@ -177,9 +208,9 @@ export function ResetPasswordInline({ userId }: { userId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
+        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
       >
-        Reset password
+        {isAr ? "إعادة تعيين كلمة المرور" : "Reset password"}
       </button>
     );
   }
@@ -193,25 +224,25 @@ export function ResetPasswordInline({ userId }: { userId: string }) {
         required
         minLength={12}
         maxLength={100}
-        placeholder="New password (12+)"
-        className="w-40 rounded border border-gray-300 px-2 py-1 text-xs"
+        placeholder={isAr ? "كلمة مرور جديدة (12+)" : "New password (12+)"}
+        className="w-40 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-[#0B1526]"
       />
       <button
         type="submit"
         disabled={pending}
-        className="rounded bg-gray-900 px-2 py-1 text-xs text-white hover:bg-gray-800 disabled:opacity-50"
+        className="rounded bg-[#0B2545] px-2 py-1 text-xs text-white hover:bg-[#133560] disabled:opacity-50"
       >
-        {pending ? "…" : "Set"}
+        {pending ? "…" : isAr ? "تعيين" : "Set"}
       </button>
       <button
         type="button"
         onClick={() => setOpen(false)}
-        className="text-xs text-gray-500 hover:text-gray-800"
+        className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400"
       >
-        Cancel
+        {isAr ? "إلغاء" : "Cancel"}
       </button>
-      {state.error && <span className="text-xs text-red-600">{state.error}</span>}
-      {state.success && <span className="text-xs text-green-700">{state.success}</span>}
+      {state.error && <span className="text-xs text-rose-600">{state.error}</span>}
+      {state.success && <span className="text-xs text-emerald-700">{state.success}</span>}
     </form>
   );
 }

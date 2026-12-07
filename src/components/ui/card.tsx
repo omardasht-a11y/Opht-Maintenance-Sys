@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, Info, AlertTriangle } from "lucide-react";
+import { TranslatedText } from "@/components/ui/translated-text";
 
 export function Card({
   children,
@@ -28,9 +29,13 @@ export function CardHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
       <div>
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        <h2 className="text-sm font-semibold text-slate-900">
+          <TranslatedText text={title} />
+        </h2>
         {description && (
-          <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            <TranslatedText text={description} />
+          </p>
         )}
       </div>
       {action && <div>{action}</div>}
@@ -56,9 +61,13 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <p className="text-sm font-medium text-slate-900">{title}</p>
+      <p className="text-sm font-medium text-slate-900">
+        <TranslatedText text={title} />
+      </p>
       {description && (
-        <p className="mt-1 max-w-sm text-xs text-slate-500">{description}</p>
+        <p className="mt-1 max-w-sm text-xs text-slate-500">
+          <TranslatedText text={description} />
+        </p>
       )}
       {action && <div className="mt-4">{action}</div>}
     </div>

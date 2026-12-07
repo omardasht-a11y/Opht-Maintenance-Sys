@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TranslatedText } from "@/components/ui/translated-text";
 
 export const DEFAULT_PAGE_SIZE = 50;
 
@@ -41,25 +42,27 @@ export function Pagination({
 
   return (
     <nav
-      className="mt-3 flex items-center justify-between text-sm text-gray-600"
+      className="mt-4 flex items-center justify-between text-sm text-slate-600"
       aria-label="Pagination"
     >
-      <span>Page {page}</span>
+      <span className="font-mono text-xs text-slate-500">
+        <TranslatedText text="Page" /> {page}
+      </span>
       <div className="flex gap-2">
         {page > 1 && (
           <Link
             href={href(page - 1)}
-            className="rounded border border-gray-300 bg-white px-3 py-1 hover:bg-gray-50"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
           >
-            Previous
+            <TranslatedText text="Previous" />
           </Link>
         )}
         {hasMore && (
           <Link
             href={href(page + 1)}
-            className="rounded border border-gray-300 bg-white px-3 py-1 hover:bg-gray-50"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
           >
-            Next
+            <TranslatedText text="Next" />
           </Link>
         )}
       </div>

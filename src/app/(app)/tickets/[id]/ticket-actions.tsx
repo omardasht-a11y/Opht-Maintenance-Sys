@@ -14,6 +14,7 @@ import {
   labelClass,
 } from "@/lib/form-state";
 import { TICKET_STATUS_LABELS } from "@/lib/tickets";
+import { useLocale } from "@/lib/i18n/client";
 import type { TicketStatus } from "@/db/schema";
 
 type DeviceOption = { id: string; label: string };
@@ -36,6 +37,8 @@ export function TicketActions({
   hasWorkOrder: boolean;
   deviceOptions: DeviceOption[];
 }) {
+  const { locale, tr } = useLocale();
+  const isAr = locale === "ar";
   const [commentState, commentAction, commentPending] = useActionState(
     addTicketComment,
     {} as ActionState,
@@ -51,8 +54,10 @@ export function TicketActions({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <h2 className="text-sm font-medium text-gray-900">Change status</h2>
+      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0D1A2D]">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {isAr ? "تغيير الحالة" : "Change status"}
+        </h2>
         <form action={statusAction} className="mt-3 space-y-2">
           <input type="hidden" name="ticketId" value={ticketId} />
           <div className="flex flex-wrap gap-2">
@@ -65,21 +70,23 @@ export function TicketActions({
                 disabled={statusPending}
                 className={buttonSecondaryClass}
               >
-                {TICKET_STATUS_LABELS[s]}
+                {tr(TICKET_STATUS_LABELS[s])}
               </button>
             ))}
           </div>
           {statusState.error && (
-            <p className="text-sm text-red-600">{statusState.error}</p>
+            <p className="text-sm text-rose-600">{statusState.error}</p>
           )}
           {statusState.success && (
-            <p className="text-sm text-green-700">{statusState.success}</p>
+            <p className="text-sm text-emerald-700">{statusState.success}</p>
           )}
         </form>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <h2 className="text-sm font-medium text-gray-900">Add comment</h2>
+      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0D1A2D]">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {isAr ? "إضافة تعليق" : "Add comment"}
+        </h2>
         <form action={commentAction} className="mt-3 space-y-2">
           <input type="hidden" name="ticketId" value={ticketId} />
           <textarea
@@ -88,34 +95,45 @@ export function TicketActions({
             rows={3}
             maxLength={5000}
             className={inputClass}
-            placeholder="Visible to the client in the portal"
+            placeholder={
+              isAr
+                ? "سيظهر هذا التعليق للعميل في بوابة العملاء"
+                : "Visible to the client in the portal"
+            }
           />
           {commentState.error && (
-            <p className="text-sm text-red-600">{commentState.error}</p>
+            <p className="text-sm text-rose-600">{commentState.error}</p>
           )}
           {commentState.success && (
-            <p className="text-sm text-green-700">{commentState.success}</p>
+            <p className="text-sm text-emerald-700">{commentState.success}</p>
           )}
           <button type="submit" disabled={commentPending} className={buttonClass}>
-            {commentPending ? "Adding…" : "Add comment"}
+            {commentPending
+              ? isAr
+                ? "جارٍ الإضافة..."
+                : "Adding…"
+              : isAr
+                ? "إضافة تعليق"
+                : "Add comment"}
           </button>
         </form>
       </section>
 
       {!hasWorkOrder && (
-        <section className="rounded-lg border border-gray-200 bg-white p-4">
-          <h2 className="text-sm font-medium text-gray-900">
-            Convert to work order
+        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0D1A2D]">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            {isAr ? "تحويل إلى أمر عمل" : "Convert to work order"}
           </h2>
-          <p className="mt-1 text-xs text-gray-500">
-            Creates a work order linked to this ticket and moves the ticket to
-            in progress. Resolving the work order resolves the ticket.
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {isAr
+              ? "ينشئ أمر عمل مرتبطاً بهذه التذكرة وينقل التذكرة إلى قيد التنفيذ. حل أمر العمل يغلق التذكرة تلقائياً."
+              : "Creates a work order linked to this ticket and moves the ticket to in progress. Resolving the work order resolves the ticket."}
           </p>
           <form action={convertAction} className="mt-3 space-y-3">
             <input type="hidden" name="ticketId" value={ticketId} />
             <div>
               <label htmlFor="convert-device" className={labelClass}>
-                Device
+                {isAr ? "الجهاز" : "Device"}
               </label>
               <select
                 id="convert-device"
@@ -123,7 +141,9 @@ export function TicketActions({
                 required
                 className={inputClass}
               >
-                <option value="">Select a device…</option>
+                <option value="">
+                  {isAr ? "اختر جهازاً..." : "Select a device…"}
+                </option>
                 {deviceOptions.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}
@@ -133,7 +153,7 @@ export function TicketActions({
             </div>
             <div>
               <label htmlFor="convert-priority" className={labelClass}>
-                Priority
+                {isAr ? "الأولوية" : "Priority"}
               </label>
               <select
                 id="convert-priority"
@@ -141,15 +161,15 @@ export function TicketActions({
                 defaultValue="normal"
                 className={inputClass}
               >
-                <option value="low">Low</option>
-                <option value="normal">Normal</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
+                <option value="low">{isAr ? "منخفضة" : "Low"}</option>
+                <option value="normal">{isAr ? "عادية" : "Normal"}</option>
+                <option value="high">{isAr ? "مرتفعة" : "High"}</option>
+                <option value="urgent">{isAr ? "عاجلة" : "Urgent"}</option>
               </select>
             </div>
             <div>
               <label htmlFor="convert-fault" className={labelClass}>
-                Fault report
+                {isAr ? "تقرير العطل" : "Fault report"}
               </label>
               <textarea
                 id="convert-fault"
@@ -158,21 +178,29 @@ export function TicketActions({
                 rows={3}
                 maxLength={5000}
                 className={inputClass}
-                placeholder="What is wrong with the device"
+                placeholder={
+                  isAr ? "وصف العطل في الجهاز" : "What is wrong with the device"
+                }
               />
             </div>
             {convertState.error && (
-              <p className="text-sm text-red-600">{convertState.error}</p>
+              <p className="text-sm text-rose-600">{convertState.error}</p>
             )}
             {convertState.success && (
-              <p className="text-sm text-green-700">{convertState.success}</p>
+              <p className="text-sm text-emerald-700">{convertState.success}</p>
             )}
             <button
               type="submit"
               disabled={convertPending}
               className={buttonClass}
             >
-              {convertPending ? "Converting…" : "Convert"}
+              {convertPending
+                ? isAr
+                  ? "جارٍ التحويل..."
+                  : "Converting…"
+                : isAr
+                  ? "تحويل إلى أمر عمل"
+                  : "Convert"}
             </button>
           </form>
         </section>

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db, type DbClient } from "@/db";
 import {
+  attachments,
   users,
   devices,
   parts,
@@ -35,6 +36,14 @@ import { recordStockMovement } from "@/lib/stock";
 import { sendEmail } from "@/lib/email";
 import { WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
 import { DomainError, mapActionError } from "@/lib/db-errors";
+import {
+  buildObjectKey,
+  headObject,
+  isAllowedMediaType,
+  maxBytesForType,
+  presignUpload,
+  storageConfigured,
+} from "@/lib/storage";
 import type { ActionState } from "@/lib/form-state";
 
 async function clientIp(): Promise<string | null> {
@@ -924,4 +933,212 @@ export async function updateResolution(
 
   revalidatePath(`/work-orders/${parsed.data.id}`);
   return { success: "Resolution notes saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Failure/Action Codes & IEC 62353 Electrical Safety Test (EST)
+// ---------------------------------------------------------------------------
+
+const complianceSchema = z.object({
+  id: z.string().uuid(),
+  failureCode: z.string().trim().max(60).optional().or(z.literal("")),
+  actionCode: z.string().trim().max(60).optional().or(z.literal("")),
+  estPerformed: z.string().optional(),
+  estResult: z.enum(["", "pass", "fail", "na"]).optional().default(""),
+  estEarthResistanceOhm: z.string().trim().optional().or(z.literal("")),
+  estLeakageCurrentUa: z.string().trim().optional().or(z.literal("")),
+});
+
+export async function saveWorkOrderCompliance(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requirePermission("devices:write");
+  const parsed = complianceSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const [wo] = await db
+    .select()
+    .from(workOrders)
+    .where(eq(workOrders.id, parsed.data.id))
+    .limit(1);
+  if (!wo) return { error: "Work order not found." };
+
+  const estPerformed = parsed.data.estPerformed === "on";
+  const earthVal =
+    estPerformed && parsed.data.estEarthResistanceOhm
+      ? Number(parsed.data.estEarthResistanceOhm)
+      : null;
+  const leakVal =
+    estPerformed && parsed.data.estLeakageCurrentUa
+      ? Number(parsed.data.estLeakageCurrentUa)
+      : null;
+
+  if (earthVal !== null && (!Number.isFinite(earthVal) || earthVal < 0)) {
+    return { error: "Earth resistance must be a non-negative number." };
+  }
+  if (leakVal !== null && (!Number.isFinite(leakVal) || leakVal < 0)) {
+    return { error: "Leakage current must be a non-negative number." };
+  }
+
+  await db
+    .update(workOrders)
+    .set({
+      failureCode: parsed.data.failureCode || null,
+      actionCode: parsed.data.actionCode || null,
+      estPerformed,
+      estResult: estPerformed && parsed.data.estResult ? parsed.data.estResult : null,
+      estEarthResistanceOhm: earthVal !== null ? earthVal.toFixed(3) : null,
+      estLeakageCurrentUa: leakVal !== null ? leakVal.toFixed(2) : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(workOrders.id, parsed.data.id));
+
+  await recordAudit({
+    actor: user,
+    action: "update",
+    entity: "work_orders",
+    entityId: parsed.data.id,
+    newValues: {
+      failureCode: parsed.data.failureCode || null,
+      actionCode: parsed.data.actionCode || null,
+      estPerformed,
+      estResult: estPerformed ? parsed.data.estResult || null : null,
+    },
+    ipAddress: await clientIp(),
+  });
+
+  revalidatePath(`/work-orders/${parsed.data.id}`);
+  return { success: "Compliance & EST data saved." };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Customer Digital Signature (embedded in Service Report PDF)
+// ---------------------------------------------------------------------------
+
+const signatureSchema = z.object({
+  id: z.string().uuid(),
+  signerName: z.string().trim().min(2, "Signer name is required").max(120),
+  signatureData: z
+    .string()
+    .startsWith("data:image/png;base64,", "Invalid signature image")
+    .max(350_000, "Signature image is too large"),
+});
+
+export async function saveCustomerSignature(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requirePermission("devices:write");
+  const parsed = signatureSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid signature" };
+  }
+
+  const [wo] = await db
+    .select({ id: workOrders.id })
+    .from(workOrders)
+    .where(eq(workOrders.id, parsed.data.id))
+    .limit(1);
+  if (!wo) return { error: "Work order not found." };
+
+  const now = new Date();
+  await db
+    .update(workOrders)
+    .set({
+      customerSignerName: parsed.data.signerName,
+      customerSignatureData: parsed.data.signatureData,
+      customerSignedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(workOrders.id, parsed.data.id));
+
+  await recordAudit({
+    actor: user,
+    action: "update",
+    entity: "work_orders",
+    entityId: parsed.data.id,
+    newValues: {
+      customerSignerName: parsed.data.signerName,
+      customerSignedAt: now.toISOString(),
+    },
+    ipAddress: await clientIp(),
+  });
+
+  revalidatePath(`/work-orders/${parsed.data.id}`);
+  return { success: "Customer signature captured." };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Work Order Photo & Video Attachments
+// ---------------------------------------------------------------------------
+
+export async function requestWorkOrderMediaUpload(
+  workOrderId: string,
+  fileName: string,
+  contentType: string,
+  sizeBytes: number,
+): Promise<{ objectKey: string; uploadUrl: string } | { error: string }> {
+  await requirePermission("devices:write");
+
+  if (!storageConfigured()) {
+    return { error: "Media uploads are not configured on this server." };
+  }
+  const cleanType = contentType.split(";")[0]?.trim() ?? "";
+  if (!isAllowedMediaType(cleanType)) {
+    return {
+      error:
+        "Only JPEG, PNG, WebP, HEIC images or MP4, WebM, MOV videos are allowed.",
+    };
+  }
+  const limit = maxBytesForType(cleanType);
+  if (!Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > limit) {
+    return {
+      error: `File exceeds the ${Math.round(limit / 1024 / 1024)} MB limit.`,
+    };
+  }
+
+  const objectKey = buildObjectKey(`work-orders/${workOrderId}`, fileName);
+  const uploadUrl = await presignUpload(objectKey, cleanType, sizeBytes);
+  return { objectKey, uploadUrl };
+}
+
+export async function attachWorkOrderMedia(
+  workOrderId: string,
+  fileName: string,
+  objectKey: string,
+): Promise<{ ok: true } | { error: string }> {
+  const user = await requirePermission("devices:write");
+
+  const expectedPrefix = `work-orders/${workOrderId}/`;
+  if (!objectKey.startsWith(expectedPrefix) || objectKey.includes("..")) {
+    return { error: "Invalid upload reference." };
+  }
+
+  const head = await headObject(objectKey);
+  if (!head.exists) {
+    return { error: "Uploaded file was not found in storage." };
+  }
+  const verifiedType = head.contentType?.split(";")[0]?.trim() ?? "";
+  if (!isAllowedMediaType(verifiedType)) {
+    return { error: "Unsupported media type." };
+  }
+  if (head.contentLength <= 0 || head.contentLength > maxBytesForType(verifiedType)) {
+    return { error: "File size out of bounds." };
+  }
+
+  await db.insert(attachments).values({
+    kind: "work_order",
+    entityId: workOrderId,
+    fileName: fileName.slice(0, 255),
+    objectKey,
+    contentType: verifiedType,
+    sizeBytes: head.contentLength,
+    uploadedBy: user.id,
+  });
+
+  revalidatePath(`/work-orders/${workOrderId}`);
+  return { ok: true };
 }

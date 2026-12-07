@@ -11,6 +11,7 @@ import {
 import { db } from "@/db";
 import { devices, sites, tickets, workOrders } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { TICKET_STATUS_LABELS } from "@/lib/tickets";
 import { WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,7 +21,11 @@ import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 import { buttonClass } from "@/lib/form-state";
 
 export default async function PortalHomePage() {
-  const user = await requirePortalUser();
+  const [user, { locale, t }] = await Promise.all([
+    requirePortalUser(),
+    getI18n(),
+  ]);
+  const isAr = locale === "ar";
 
   const [[{ deviceCount }], [{ openTickets }], recentTickets, recentWorkOrders] =
     await Promise.all([
@@ -69,37 +74,45 @@ export default async function PortalHomePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Service Portal Overview"
-        description={`Welcome, ${user.name}. Track your clinic's ophthalmic equipment, support tickets, and service reports.`}
+        title={t("page.portal.overview.title")}
+        description={
+          isAr
+            ? `مرحباً ${user.name}. تابع أجهزة عيادتك وتذاكر الدعم وتقارير الصيانة.`
+            : `Welcome, ${user.name}. Track your clinic's ophthalmic equipment, support tickets, and service reports.`
+        }
         actions={
           <Link href="/portal/tickets/new" className={buttonClass}>
             <Plus className="h-4 w-4" />
-            Report device issue
+            {t("shell.reportIssue")}
           </Link>
         }
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
-          label="Registered devices"
+          label={isAr ? "الأجهزة المسجلة" : "Registered devices"}
           value={deviceCount}
-          sublabel="Active equipment at your sites"
+          sublabel={
+            isAr ? "الأجهزة النشطة في فروعك" : "Active equipment at your sites"
+          }
           href="/portal/devices"
           icon={<Microscope className="h-4 w-4" />}
           tone="default"
         />
         <StatCard
-          label="Open support tickets"
+          label={isAr ? "تذاكر الدعم المفتوحة" : "Open support tickets"}
           value={openTickets}
-          sublabel="Currently in review or service"
+          sublabel={
+            isAr ? "قيد المراجعة أو الصيانة" : "Currently in review or service"
+          }
           href="/portal/tickets"
           icon={<LifeBuoy className="h-4 w-4" />}
           tone={openTickets > 0 ? "teal" : "default"}
         />
         <StatCard
-          label="Recent work orders"
+          label={isAr ? "أحدث أوامر العمل" : "Recent work orders"}
           value={recentWorkOrders.length}
-          sublabel="Latest engineering visits"
+          sublabel={isAr ? "آخر زيارات الصيانة" : "Latest engineering visits"}
           href="/portal/work-orders"
           icon={<Wrench className="h-4 w-4" />}
           tone="default"
@@ -109,41 +122,44 @@ export default async function PortalHomePage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader
-            title="Recent support tickets"
+            title={isAr ? "أحدث تذاكر الدعم" : "Recent support tickets"}
             action={
               <Link
                 href="/portal/tickets"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#0B2545]"
               >
-                All tickets
+                {t("dashboard.viewAll")}
                 <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
               </Link>
             }
           />
           {recentTickets.length > 0 ? (
             <ul className="divide-y divide-slate-100">
-              {recentTickets.map((t) => (
+              {recentTickets.map((tk) => (
                 <li
-                  key={t.id}
+                  key={tk.id}
                   className="flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-slate-50/70"
                 >
                   <div className="min-w-0">
                     <Link
-                      href={`/portal/tickets/${t.id}`}
+                      href={`/portal/tickets/${tk.id}`}
                       className="block truncate text-sm font-medium text-slate-900 hover:text-[#0F766E]"
                     >
                       <span className="me-2 font-mono text-xs text-slate-500">
-                        {t.number}
+                        {tk.number}
                       </span>
-                      {t.title}
+                      {tk.title}
                     </Link>
                     <p className="mt-0.5 font-mono text-xs text-slate-400">
-                      {t.createdAt.toISOString().slice(0, 10)}
+                      {tk.createdAt.toISOString().slice(0, 10)}
                     </p>
                   </div>
                   <StatusBadge
-                    label={TICKET_STATUS_LABELS[t.status]}
-                    tone={statusTone(t.status)}
+                    label={t(
+                      `status.${tk.status}`,
+                      TICKET_STATUS_LABELS[tk.status],
+                    )}
+                    tone={statusTone(tk.status)}
                     className="shrink-0"
                   />
                 </li>
@@ -152,12 +168,18 @@ export default async function PortalHomePage() {
           ) : (
             <EmptyState
               icon={<LifeBuoy className="h-5 w-5" />}
-              title="No support tickets yet"
-              description="Submit a ticket anytime an ophthalmic instrument needs inspection or repair."
+              title={
+                isAr ? "لا توجد تذاكر دعم بعد" : "No support tickets yet"
+              }
+              description={
+                isAr
+                  ? "أرسل تذكرة في أي وقت يحتاج فيه جهاز لفحص أو صيانة."
+                  : "Submit a ticket anytime an ophthalmic instrument needs inspection or repair."
+              }
               action={
                 <Link href="/portal/tickets/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Report device issue
+                  {t("shell.reportIssue")}
                 </Link>
               }
             />
@@ -166,13 +188,13 @@ export default async function PortalHomePage() {
 
         <Card>
           <CardHeader
-            title="Recent service history"
+            title={isAr ? "أحدث سجل الصيانة" : "Recent service history"}
             action={
               <Link
                 href="/portal/work-orders"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#0B2545]"
               >
-                All work orders
+                {t("dashboard.viewAll")}
                 <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
               </Link>
             }
@@ -196,7 +218,10 @@ export default async function PortalHomePage() {
                     </p>
                   </div>
                   <StatusBadge
-                    label={WORK_ORDER_STATUS_LABELS[w.status]}
+                    label={t(
+                      `status.${w.status}`,
+                      WORK_ORDER_STATUS_LABELS[w.status],
+                    )}
                     tone={statusTone(w.status)}
                     className="shrink-0"
                   />
@@ -206,8 +231,16 @@ export default async function PortalHomePage() {
           ) : (
             <EmptyState
               icon={<ClipboardList className="h-5 w-5" />}
-              title="No service visits recorded"
-              description="Preventive and corrective maintenance reports will appear here."
+              title={
+                isAr
+                  ? "لا توجد زيارات صيانة مسجلة"
+                  : "No service visits recorded"
+              }
+              description={
+                isAr
+                  ? "ستظهر تقارير الصيانة الوقائية والتصحيحية هنا."
+                  : "Preventive and corrective maintenance reports will appear here."
+              }
             />
           )}
         </Card>

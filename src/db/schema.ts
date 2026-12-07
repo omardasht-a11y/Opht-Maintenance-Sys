@@ -61,6 +61,20 @@ export const deviceStatusEnum = pgEnum("device_status", [
   "decommissioned",
 ]);
 
+export const deviceRiskClassEnum = pgEnum("device_risk_class", [
+  "class_i",
+  "class_iia",
+  "class_iib",
+  "class_iii",
+]);
+
+export const deviceOwnershipEnum = pgEnum("device_ownership", [
+  "owned",
+  "leased",
+  "rented",
+  "demo_loan",
+]);
+
 export const deviceCategoryEnum = pgEnum("device_category", [
   "phaco_machine",
   "surgical_microscope",
@@ -212,6 +226,14 @@ export const deviceModels = pgTable(
     manufacturer: varchar("manufacturer", { length: 120 }).notNull(),
     model: varchar("model", { length: 120 }).notNull(),
     category: deviceCategoryEnum("category").notNull().default("other"),
+    gmdnCode: varchar("gmdn_code", { length: 40 }),
+    defaultRiskClass: deviceRiskClassEnum("default_risk_class"),
+    recommendedPmIntervalDays: integer("recommended_pm_interval_days"),
+    calibrationIntervalDays: integer("calibration_interval_days"),
+    electricalSafetyStandard: varchar("electrical_safety_standard", { length: 80 }),
+    expectedLifespanYears: integer("expected_lifespan_years"),
+    operatorManualUrl: text("operator_manual_url"),
+    serviceManualUrl: text("service_manual_url"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -234,9 +256,19 @@ export const devices = pgTable(
       .notNull()
       .references(() => sites.id, { onDelete: "restrict" }),
     serialNumber: varchar("serial_number", { length: 120 }).notNull(),
+    assetTag: varchar("asset_tag", { length: 80 }),
+    udi: varchar("udi", { length: 120 }),
+    softwareVersion: varchar("software_version", { length: 80 }),
     status: deviceStatusEnum("status").notNull().default("in_service"),
+    department: varchar("department", { length: 120 }),
+    roomLocation: varchar("room_location", { length: 120 }),
+    riskClass: deviceRiskClassEnum("risk_class"),
+    ownershipType: deviceOwnershipEnum("ownership_type"),
+    supplierVendor: varchar("supplier_vendor", { length: 160 }),
+    purchaseDate: date("purchase_date"),
     installationDate: date("installation_date"),
     warrantyUntil: date("warranty_until"),
+    endOfSupportDate: date("end_of_support_date"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -272,6 +304,21 @@ export const workOrders = pgTable(
       { onDelete: "set null" },
     ),
     resolutionNotes: text("resolution_notes"),
+    failureCode: varchar("failure_code", { length: 60 }),
+    actionCode: varchar("action_code", { length: 60 }),
+    customerSignerName: varchar("customer_signer_name", { length: 120 }),
+    customerSignatureData: text("customer_signature_data"),
+    customerSignedAt: timestamp("customer_signed_at", { withTimezone: true }),
+    estPerformed: boolean("est_performed").notNull().default(false),
+    estResult: varchar("est_result", { length: 20 }),
+    estEarthResistanceOhm: numeric("est_earth_resistance_ohm", {
+      precision: 8,
+      scale: 3,
+    }),
+    estLeakageCurrentUa: numeric("est_leakage_current_ua", {
+      precision: 8,
+      scale: 2,
+    }),
     // Set when an invoice containing this work order's lines is issued;
     // cleared again if that invoice is voided.
     invoiceId: uuid("invoice_id").references(() => invoices.id, {
@@ -491,6 +538,8 @@ export const referenceStandards = pgTable(
 export type CalibrationMeasuredValue = {
   parameter: string;
   measured: string;
+  asFound?: string;
+  asLeft?: string;
   expected: string;
   tolerance: string;
 };
@@ -523,6 +572,11 @@ export const calibrationRecords = pgTable(
     }).notNull(),
     standardCertificateExpiry: date("standard_certificate_expiry").notNull(),
     nextDueDate: date("next_due_date"),
+    ambientTempC: numeric("ambient_temp_c", { precision: 5, scale: 2 }),
+    relativeHumidityPct: numeric("relative_humidity_pct", {
+      precision: 5,
+      scale: 2,
+    }),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -617,6 +671,8 @@ export const stockMovements = pgTable(
     workOrderId: uuid("work_order_id").references(() => workOrders.id, {
       onDelete: "set null",
     }),
+    lotNumber: varchar("lot_number", { length: 80 }),
+    expiryDate: date("expiry_date"),
     note: text("note"),
     actorUserId: uuid("actor_user_id").references(() => users.id, {
       onDelete: "set null",
@@ -699,6 +755,11 @@ export const contracts = pgTable(
     // Optional per-contract labor rate override (USD/hour). When null, the
     // default labor rate applies.
     laborRateUsd: numeric("labor_rate_usd", { precision: 10, scale: 2 }),
+    coverageTier: varchar("coverage_tier", { length: 40 })
+      .notNull()
+      .default("pm_only"),
+    slaResponseHours: integer("sla_response_hours").notNull().default(24),
+    slaResolutionHours: integer("sla_resolution_hours").notNull().default(72),
     notes: text("notes"),
     terminatedAt: timestamp("terminated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -791,6 +852,103 @@ export const invoices = pgTable(
     index("invoices_client_idx").on(t.clientId),
     index("invoices_contract_idx").on(t.contractId),
     index("invoices_status_idx").on(t.status),
+  ],
+);
+
+export const invoicePayments = pgTable(
+  "invoice_payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    amountUsd: numeric("amount_usd", { precision: 12, scale: 2 }).notNull(),
+    method: varchar("method", { length: 40 }).notNull().default("bank_transfer"),
+    reference: varchar("reference", { length: 120 }),
+    paidOn: date("paid_on").notNull(),
+    note: text("note"),
+    recordedBy: uuid("recorded_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)],
+);
+
+export type RepairQuoteItem = {
+  description: string;
+  qty: number;
+  unitPriceUsd: number;
+};
+
+export const repairQuotes = pgTable(
+  "repair_quotes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    number: varchar("number", { length: 30 }).notNull().unique(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "restrict" }),
+    workOrderId: uuid("work_order_id").references(() => workOrders.id, {
+      onDelete: "set null",
+    }),
+    title: varchar("title", { length: 200 }).notNull(),
+    items: jsonb("items").$type<RepairQuoteItem[]>().notNull(),
+    subtotalUsd: numeric("subtotal_usd", { precision: 12, scale: 2 })
+      .notNull()
+      .default("0"),
+    taxRatePercent: numeric("tax_rate_percent", { precision: 5, scale: 2 })
+      .notNull()
+      .default("0"),
+    taxUsd: numeric("tax_usd", { precision: 12, scale: 2 }).notNull().default("0"),
+    totalUsd: numeric("total_usd", { precision: 12, scale: 2 }).notNull().default("0"),
+    status: varchar("status", { length: 20 }).notNull().default("sent"),
+    validUntil: date("valid_until"),
+    notes: text("notes"),
+    clientDecisionNote: text("client_decision_note"),
+    decidedByUserId: uuid("decided_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("repair_quotes_client_idx").on(t.clientId),
+    index("repair_quotes_status_idx").on(t.status),
+  ],
+);
+
+export const deviceModelParts = pgTable(
+  "device_model_parts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    modelId: uuid("model_id")
+      .notNull()
+      .references(() => deviceModels.id, { onDelete: "cascade" }),
+    partId: uuid("part_id")
+      .notNull()
+      .references(() => parts.id, { onDelete: "cascade" }),
+    note: varchar("note", { length: 200 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("device_model_parts_unique").on(t.modelId, t.partId),
+    index("device_model_parts_model_idx").on(t.modelId),
   ],
 );
 

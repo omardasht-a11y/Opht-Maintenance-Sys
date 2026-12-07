@@ -3,6 +3,7 @@ import { Users } from "lucide-react";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -14,7 +15,10 @@ import {
 } from "./user-forms";
 
 export default async function StaffUsersPage() {
-  const actor = await requirePermission("users:manage");
+  const [actor, { tr }] = await Promise.all([
+    requirePermission("users:manage"),
+    getI18n(),
+  ]);
 
   const staff = await db
     .select({
@@ -44,12 +48,12 @@ export default async function StaffUsersPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Name</th>
-                  <th className="px-5 py-3 text-start">Email</th>
-                  <th className="px-5 py-3 text-start">Role</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Created</th>
-                  <th className="px-5 py-3 text-start">Actions</th>
+                  <th className="px-5 py-3 text-start">{tr("Name")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Email")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Role")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Created")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

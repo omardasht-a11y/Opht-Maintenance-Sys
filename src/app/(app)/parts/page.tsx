@@ -4,6 +4,7 @@ import { Boxes, Package, Plus } from "lucide-react";
 import { db } from "@/db";
 import { parts } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,7 +22,10 @@ export default async function PartsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
   const { page: rawPage } = await searchParams;
   const page = parsePage(rawPage);
 
@@ -57,12 +61,12 @@ export default async function PartsPage({
           <>
             <Link href="/stock" className={buttonSecondaryClass}>
               <Boxes className="h-4 w-4 text-[#0F766E]" />
-              Stock &amp; movements
+              {tr("Stock & movements")}
             </Link>
             {can(user.role, "devices:write") && (
               <Link href="/parts/new" className={buttonClass}>
                 <Plus className="h-4 w-4" />
-                Add part
+                {tr("Add part")}
               </Link>
             )}
           </>
@@ -75,12 +79,12 @@ export default async function PartsPage({
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Part</th>
-                  <th className="px-5 py-3 text-start">Part number</th>
-                  <th className="px-5 py-3 text-start">Manufacturer</th>
-                  <th className="px-5 py-3 text-start">Unit cost</th>
-                  <th className="px-5 py-3 text-start">On hand</th>
-                  <th className="px-5 py-3 text-start">Min</th>
+                  <th className="px-5 py-3 text-start">{tr("Part")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Part number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Manufacturer")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Unit cost")}</th>
+                  <th className="px-5 py-3 text-start">{tr("On hand")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Min")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -124,7 +128,7 @@ export default async function PartsPage({
                             href={`/parts/${row.id}/edit`}
                             className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                           >
-                            Edit
+                            {tr("Edit")}
                           </Link>
                         )}
                       </td>
@@ -143,7 +147,7 @@ export default async function PartsPage({
               can(user.role, "devices:write") ? (
                 <Link href="/parts/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add part
+                  {tr("Add part")}
                 </Link>
               ) : undefined
             }

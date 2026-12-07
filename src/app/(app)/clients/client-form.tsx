@@ -11,10 +11,12 @@ import {
   type ActionState,
 } from "@/lib/form-state";
 import type { Client } from "@/db/schema";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
 export function ClientForm({ client }: { client?: Client }) {
+  const { tr } = useLocale();
   const [state, formAction, pending] = useActionState(
     client ? updateClient : createClient,
     initialState,
@@ -26,7 +28,7 @@ export function ClientForm({ client }: { client?: Client }) {
 
       <div>
         <label htmlFor="name" className={labelClass}>
-          Client name *
+          {tr("Client name *")}
         </label>
         <input
           id="name"
@@ -39,7 +41,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div>
         <label htmlFor="contactName" className={labelClass}>
-          Contact person
+          {tr("Contact person")}
         </label>
         <input
           id="contactName"
@@ -51,7 +53,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div>
         <label htmlFor="email" className={labelClass}>
-          Email
+          {tr("Email")}
         </label>
         <input
           id="email"
@@ -64,7 +66,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div>
         <label htmlFor="phone" className={labelClass}>
-          Phone
+          {tr("Phone")}
         </label>
         <input
           id="phone"
@@ -76,7 +78,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div>
         <label htmlFor="address" className={labelClass}>
-          Address
+          {tr("Address")}
         </label>
         <textarea
           id="address"
@@ -89,7 +91,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div>
         <label htmlFor="notes" className={labelClass}>
-          Notes
+          {tr("Notes")}
         </label>
         <textarea
           id="notes"
@@ -108,10 +110,10 @@ export function ClientForm({ client }: { client?: Client }) {
 
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={buttonClass}>
-          {pending ? "Saving…" : client ? "Save changes" : "Create client"}
+          {pending ? tr("Saving…") : client ? tr("Save changes") : tr("Create client")}
         </button>
         <Link href="/clients" className={buttonSecondaryClass}>
-          Back to list
+          {tr("Back to list")}
         </Link>
       </div>
     </form>

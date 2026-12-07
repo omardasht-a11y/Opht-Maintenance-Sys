@@ -4,6 +4,7 @@ import { FileCheck2, Plus } from "lucide-react";
 import { db } from "@/db";
 import { pmTemplates } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { DEVICE_CATEGORY_LABELS } from "@/lib/labels";
@@ -12,7 +13,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function PmTemplatesPage() {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
 
   const rows = await db
     .select({
@@ -35,7 +39,7 @@ export default async function PmTemplatesPage() {
           can(user.role, "devices:write") ? (
             <Link href="/pm-templates/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              Add template
+              {tr("Add template")}
             </Link>
           ) : undefined
         }
@@ -47,11 +51,11 @@ export default async function PmTemplatesPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Template name</th>
-                  <th className="px-5 py-3 text-start">Category</th>
-                  <th className="px-5 py-3 text-start">Version</th>
-                  <th className="px-5 py-3 text-start">Items</th>
-                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">{tr("Template name")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Category")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Version")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Items")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -86,7 +90,7 @@ export default async function PmTemplatesPage() {
                           href={`/pm-templates/${row.id}/edit`}
                           className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                         >
-                          Edit
+                          {tr("Edit")}
                         </Link>
                       )}
                     </td>
@@ -104,7 +108,7 @@ export default async function PmTemplatesPage() {
               can(user.role, "devices:write") ? (
                 <Link href="/pm-templates/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add template
+                  {tr("Add template")}
                 </Link>
               ) : undefined
             }

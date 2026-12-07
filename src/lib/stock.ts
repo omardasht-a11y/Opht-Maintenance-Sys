@@ -25,6 +25,8 @@ export async function recordStockMovement(
     quantity: number;
     unitCostUsd?: string | null;
     workOrderId?: string | null;
+    lotNumber?: string | null;
+    expiryDate?: string | null;
     note?: string | null;
     actorUserId?: string | null;
   },
@@ -79,6 +81,8 @@ export async function recordStockMovement(
       resultingQuantity: updated.quantity,
       unitCostUsd: input.unitCostUsd ?? null,
       workOrderId: input.workOrderId ?? null,
+      lotNumber: input.lotNumber ?? null,
+      expiryDate: input.expiryDate ?? null,
       note: input.note ?? null,
       actorUserId: input.actorUserId ?? null,
     });

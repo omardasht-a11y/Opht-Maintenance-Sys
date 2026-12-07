@@ -4,6 +4,7 @@ import { ShieldCheck, ClipboardCheck, WifiOff } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { DirectionToggle } from "@/components/ui/direction-toggle";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useLocale } from "@/lib/i18n/client";
 
 /**
  * Asymmetric split-screen authentication shell crafted for ophthalmic
@@ -20,6 +21,9 @@ export function AuthShell({
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const { locale, t } = useLocale();
+  const isAr = locale === "ar";
+
   return (
     <div className="min-h-[100dvh] bg-[var(--bg-canvas)] lg:grid lg:grid-cols-12">
       {/* Left Architectural Clinical Panel */}
@@ -37,10 +41,8 @@ export function AuthShell({
           <circle cx="280" cy="280" r="115" stroke="#94A3B8" strokeWidth="0.75" />
           <circle cx="280" cy="280" r="46" stroke="#2DD4BF" strokeWidth="1.25" />
           <circle cx="280" cy="280" r="5" fill="#2DD4BF" />
-          {/* Optical axis crosshairs */}
           <line x1="280" y1="20" x2="280" y2="540" stroke="#94A3B8" strokeWidth="0.6" />
           <line x1="20" y1="280" x2="540" y2="280" stroke="#94A3B8" strokeWidth="0.6" />
-          {/* Degree calibration ticks */}
           <line x1="280" y1="90" x2="280" y2="110" stroke="#2DD4BF" strokeWidth="1.5" />
           <line x1="280" y1="450" x2="280" y2="470" stroke="#2DD4BF" strokeWidth="1.5" />
           <line x1="90" y1="280" x2="110" y2="280" stroke="#2DD4BF" strokeWidth="1.5" />
@@ -52,10 +54,10 @@ export function AuthShell({
           <BrandMark variant="light" className="h-10 w-10" />
           <div>
             <div className="text-base font-semibold tracking-tight text-white">
-              Opht Maintenance Pro
+              {t("brand.fullName")}
             </div>
             <div className="text-xs font-medium text-teal-300/90">
-              Ophthalmic Clinical Engineering
+              {t("brand.staffSubtitle")}
             </div>
           </div>
         </div>
@@ -63,12 +65,14 @@ export function AuthShell({
         {/* Center domain positioning */}
         <div className="relative z-10 my-10 max-w-md space-y-6">
           <h2 className="text-2xl font-semibold leading-snug tracking-tight text-white xl:text-3xl">
-            Precision maintenance for ophthalmic surgical and diagnostic systems.
+            {isAr
+              ? "صيانة دقيقة لأنظمة الجراحة والتشخيص في طب العيون."
+              : "Precision maintenance for ophthalmic surgical and diagnostic systems."}
           </h2>
           <p className="text-sm leading-relaxed text-slate-300">
-            Manage phacoemulsification units, surgical microscopes, OCTs, YAG
-            lasers, biometers, and tonometers from one traceable engineering
-            workspace.
+            {isAr
+              ? "إدارة أجهزة الفاكو، المجاهر الجراحية، OCT، ليزر YAG، أجهزة القياس الحيوي وتونومتر ضغط العين من منصة هندسية واحدة."
+              : "Manage phacoemulsification units, surgical microscopes, OCTs, YAG lasers, biometers, and tonometers from one traceable engineering workspace."}
           </p>
 
           <ul className="space-y-4 pt-2">
@@ -78,11 +82,12 @@ export function AuthShell({
               </span>
               <div>
                 <div className="text-sm font-medium text-white">
-                  Calibration Traceability
+                  {isAr ? "تتبع المعايرة والشهادات" : "Calibration Traceability"}
                 </div>
                 <p className="text-xs text-slate-300/90">
-                  Reference standard snapshots, measured tolerances, and
-                  certificate PDFs.
+                  {isAr
+                    ? "توثيق المعايير المرجعية، القياسات المسموحة، وإصدار شهادات PDF."
+                    : "Reference standard snapshots, measured tolerances, and certificate PDFs."}
                 </p>
               </div>
             </li>
@@ -92,11 +97,14 @@ export function AuthShell({
               </span>
               <div>
                 <div className="text-sm font-medium text-white">
-                  Preventive &amp; Corrective Control
+                  {isAr
+                    ? "الصيانة الوقائية والتصحيحية"
+                    : "Preventive & Corrective Control"}
                 </div>
                 <p className="text-xs text-slate-300/90">
-                  Versioned PM checklists, spare-parts stock ledger, and
-                  contract billing.
+                  {isAr
+                    ? "قوائم فحص مرقّمة، سجل مخزون قطع الغيار، وفوترة العقود."
+                    : "Versioned PM checklists, spare-parts stock ledger, and contract billing."}
                 </p>
               </div>
             </li>
@@ -106,11 +114,12 @@ export function AuthShell({
               </span>
               <div>
                 <div className="text-sm font-medium text-white">
-                  Field-Ready Offline PWA
+                  {isAr ? "جاهز للعمل دون إنترنت" : "Field-Ready Offline PWA"}
                 </div>
                 <p className="text-xs text-slate-300/90">
-                  Log work orders, parts, and checklists in operating rooms and
-                  sync automatically.
+                  {isAr
+                    ? "سجّل أوامر العمل وقطع الغيار داخل غرف العمليات مع مزامنة تلقائية."
+                    : "Log work orders, parts, and checklists in operating rooms and sync automatically."}
                 </p>
               </div>
             </li>
@@ -119,7 +128,9 @@ export function AuthShell({
 
         {/* Subtle footer note */}
         <div className="relative z-10 border-t border-white/10 pt-5 text-xs text-slate-400">
-          Biomedical Service Management · Audit-Logged Operations
+          {isAr
+            ? "إدارة الخدمات الهندسية الطبية · عمليات موثقة بسجل تدقيق"
+            : "Biomedical Service Management · Audit-Logged Operations"}
         </div>
       </aside>
 
@@ -129,7 +140,7 @@ export function AuthShell({
           <div className="flex items-center gap-2.5 lg:hidden">
             <BrandMark variant="dark" className="h-8 w-8" />
             <span className="text-sm font-semibold text-slate-900">
-              Opht Maintenance Pro
+              {t("brand.fullName")}
             </span>
           </div>
           <div className="ms-auto flex items-center gap-2">
@@ -149,7 +160,11 @@ export function AuthShell({
               </div>
               {children}
             </div>
-            {footer && <div className="mt-6 text-center text-sm text-slate-600">{footer}</div>}
+            {footer && (
+              <div className="mt-6 text-center text-sm text-slate-600">
+                {footer}
+              </div>
+            )}
           </div>
         </div>
       </main>

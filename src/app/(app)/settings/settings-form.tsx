@@ -9,10 +9,13 @@ import {
   type ActionState,
 } from "@/lib/form-state";
 import type { Settings } from "@/db/schema";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
 export function SettingsForm({ settings }: { settings: Settings }) {
+  const { locale, tr } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     updateSettings,
     initialState,
@@ -22,7 +25,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     <form action={formAction} className="max-w-xl space-y-4">
       <div>
         <label htmlFor="companyName" className={labelClass}>
-          Company name
+          {tr("Company name")}
         </label>
         <input
           id="companyName"
@@ -34,7 +37,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       </div>
       <div>
         <label htmlFor="companyAddress" className={labelClass}>
-          Company address
+          {tr("Company address")}
         </label>
         <textarea
           id="companyAddress"
@@ -48,7 +51,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label htmlFor="companyEmail" className={labelClass}>
-            Company email
+            {tr("Company email")}
           </label>
           <input
             id="companyEmail"
@@ -61,7 +64,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         </div>
         <div>
           <label htmlFor="companyPhone" className={labelClass}>
-            Company phone
+            {tr("Company phone")}
           </label>
           <input
             id="companyPhone"
@@ -74,7 +77,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       </div>
       <div>
         <label htmlFor="taxRatePercent" className={labelClass}>
-          VAT rate (%)
+          {tr("VAT rate (%)")}
         </label>
         <input
           id="taxRatePercent"
@@ -87,9 +90,10 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           className={inputClass}
           required
         />
-        <p className="mt-1 text-xs text-gray-500">
-          Applied to new invoices when they are issued. Issued invoices keep
-          the rate they were issued with.
+        <p className="mt-1 text-xs text-slate-500">
+          {isAr
+            ? "تُطبق على الفواتير الجديدة عند إصدارها؛ الفواتير الصادرة تحتفظ بنسبة الضريبة الأصلية."
+            : "Applied to new invoices when they are issued. Issued invoices keep the rate they were issued with."}
         </p>
       </div>
 
@@ -99,7 +103,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : "Save settings"}
+        {pending ? tr("Saving…") : tr("Save settings")}
       </button>
     </form>
   );

@@ -15,60 +15,86 @@ import { db } from "@/db";
 import { clients, invoiceLines, invoices } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import { isUuid, safeDispositionFilename } from "@/lib/db-errors";
+import { getLocale } from "@/lib/i18n/server";
+import { translatePhrase, type Locale } from "@/lib/i18n/messages";
+import { ensurePdfFontsRegistered } from "@/lib/pdf/fonts";
 
 export const runtime = "nodejs";
 
-const styles = StyleSheet.create({
-  page: { padding: 40, fontSize: 10, fontFamily: "Helvetica" },
-  company: { fontSize: 14, fontFamily: "Helvetica-Bold" },
-  companyMeta: { color: "#555", marginTop: 2 },
-  title: { fontSize: 16, fontFamily: "Helvetica-Bold", marginTop: 20 },
-  meta: { marginTop: 8, color: "#333" },
-  section: { marginTop: 18 },
-  sectionTitle: {
-    fontSize: 11,
-    fontFamily: "Helvetica-Bold",
-    marginBottom: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#999",
-    paddingBottom: 2,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: "#eee",
-    fontFamily: "Helvetica-Bold",
-    padding: 4,
-  },
-  tableRow: {
-    flexDirection: "row",
-    padding: 4,
-    borderBottomWidth: 0.25,
-    borderBottomColor: "#ccc",
-  },
-  colDesc: { width: "52%" },
-  colQty: { width: "10%", textAlign: "right" },
-  colUnit: { width: "19%", textAlign: "right" },
-  colAmount: { width: "19%", textAlign: "right" },
-  totals: { marginTop: 12, alignSelf: "flex-end", width: "40%" },
-  totalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 2,
-  },
-  grandTotal: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    fontFamily: "Helvetica-Bold",
-    borderTopWidth: 0.5,
-    borderTopColor: "#999",
-    paddingTop: 4,
-    marginTop: 4,
-  },
-  footer: { marginTop: 30, color: "#555" },
-});
+function makeStyles(isAr: boolean) {
+  const font = isAr ? "IBMPlexArabic" : "Helvetica";
+  const fontBold = isAr ? "IBMPlexArabic" : "Helvetica-Bold";
+  const align = isAr ? ("right" as const) : ("left" as const);
+  const endAlign = isAr ? ("left" as const) : ("right" as const);
+  const rowDir = isAr ? ("row-reverse" as const) : ("row" as const);
+
+  return StyleSheet.create({
+    page: { padding: 40, fontSize: 10, fontFamily: font, color: "#0F172A" },
+    company: { fontSize: 14, fontFamily: fontBold, fontWeight: 700, textAlign: align, color: "#0B2545" },
+    companyMeta: { color: "#475569", marginTop: 2, textAlign: align, fontSize: 9 },
+    title: { fontSize: 16, fontFamily: fontBold, fontWeight: 700, marginTop: 18, textAlign: align, color: "#0B2545" },
+    meta: { marginTop: 6, color: "#334155", textAlign: align, fontSize: 9.5 },
+    section: { marginTop: 18 },
+    sectionTitle: {
+      fontSize: 10.5,
+      fontFamily: fontBold,
+      fontWeight: 700,
+      marginBottom: 6,
+      borderBottomWidth: 0.75,
+      borderBottomColor: "#0B2545",
+      paddingBottom: 3,
+      textAlign: align,
+    },
+    tableHeader: {
+      flexDirection: rowDir,
+      backgroundColor: "#0B2545",
+      color: "#FFFFFF",
+      fontFamily: fontBold,
+      fontWeight: 700,
+      padding: 6,
+      fontSize: 9,
+    },
+    tableRow: {
+      flexDirection: rowDir,
+      padding: 6,
+      borderBottomWidth: 0.4,
+      borderBottomColor: "#CBD5E1",
+      fontSize: 9,
+    },
+    colDesc: { width: "52%", textAlign: align },
+    colQty: { width: "10%", textAlign: endAlign },
+    colUnit: { width: "19%", textAlign: endAlign },
+    colAmount: { width: "19%", textAlign: endAlign },
+    totals: {
+      marginTop: 14,
+      alignSelf: isAr ? "flex-start" : "flex-end",
+      width: "44%",
+    },
+    totalRow: {
+      flexDirection: rowDir,
+      justifyContent: "space-between",
+      marginBottom: 3,
+      fontSize: 9.5,
+    },
+    grandTotal: {
+      flexDirection: rowDir,
+      justifyContent: "space-between",
+      fontFamily: fontBold,
+      fontWeight: 700,
+      borderTopWidth: 1,
+      borderTopColor: "#0B2545",
+      paddingTop: 5,
+      marginTop: 4,
+      fontSize: 10.5,
+      color: "#0B2545",
+    },
+    notes: { marginTop: 22, color: "#475569", textAlign: align, fontSize: 9 },
+  });
+}
 
 function InvoicePdf({
   invoice,
+  locale,
 }: {
   invoice: {
     number: string;
@@ -96,80 +122,92 @@ function InvoicePdf({
       amountUsd: string;
     }[];
   };
+  locale: Locale;
 }) {
+  const isAr = locale === "ar";
+  if (isAr) ensurePdfFontsRegistered();
+  const s = makeStyles(isAr);
+  const tr = (text: string) => translatePhrase(locale, text);
+
   return (
-    <Document>
-      <Page size="A4" style={styles.page}>
+    <Document title={`${isAr ? "فاتورة" : "Invoice"} ${invoice.number}`}>
+      <Page size="A4" style={s.page}>
         <View>
-          <Text style={styles.company}>
-            {invoice.company.name ?? "Service company"}
+          <Text style={s.company}>
+            {invoice.company.name ??
+              (isAr ? "أوفت لصيانة أجهزة العيون" : "Opht Maintenance Pro")}
           </Text>
           {invoice.company.address && (
-            <Text style={styles.companyMeta}>{invoice.company.address}</Text>
+            <Text style={s.companyMeta}>{invoice.company.address}</Text>
           )}
           {(invoice.company.email || invoice.company.phone) && (
-            <Text style={styles.companyMeta}>
+            <Text style={s.companyMeta}>
               {[invoice.company.email, invoice.company.phone]
                 .filter(Boolean)
                 .join(" · ")}
             </Text>
           )}
-          <Text style={styles.title}>Invoice {invoice.number}</Text>
-          <Text style={styles.meta}>Client: {invoice.clientName}</Text>
-          <Text style={styles.meta}>
-            Issued: {invoice.issueDate ?? "—"}
-            {invoice.dueDate ? ` · Due: ${invoice.dueDate}` : ""}
-            {invoice.status === "void" ? " · VOID" : ""}
-          </Text>
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Lines</Text>
-          <View style={styles.tableHeader}>
-            <Text style={styles.colDesc}>Description</Text>
-            <Text style={styles.colQty}>Qty</Text>
-            <Text style={styles.colUnit}>Unit (USD)</Text>
-            <Text style={styles.colAmount}>Amount (USD)</Text>
+        <Text style={s.title}>
+          {isAr ? `فاتورة رقم ${invoice.number}` : `Invoice ${invoice.number}`}
+          {invoice.status === "void"
+            ? isAr
+              ? " (ملغاة)"
+              : " (VOID)"
+            : ""}
+        </Text>
+        <Text style={s.meta}>
+          {isAr ? `العميل: ${invoice.clientName}` : `Bill to: ${invoice.clientName}`}
+        </Text>
+        <Text style={s.meta}>
+          {invoice.issueDate
+            ? `${isAr ? "تاريخ الإصدار" : "Issued"}: ${invoice.issueDate}`
+            : ""}
+          {invoice.dueDate
+            ? `   ·   ${isAr ? "تاريخ الاستحقاق" : "Due"}: ${invoice.dueDate}`
+            : ""}
+          {`   ·   ${tr("Status")}: ${tr(invoice.status)}`}
+        </Text>
+
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>
+            {isAr ? "بنود الفاتورة" : "Invoice items"}
+          </Text>
+          <View style={s.tableHeader}>
+            <Text style={s.colDesc}>{tr("Description")}</Text>
+            <Text style={s.colQty}>{tr("Qty")}</Text>
+            <Text style={s.colUnit}>{tr("Unit price (USD)")}</Text>
+            <Text style={s.colAmount}>{isAr ? "المبلغ" : "Amount"}</Text>
           </View>
           {invoice.lines.map((line) => (
-            <View key={line.id} style={styles.tableRow} wrap={false}>
-              <Text style={styles.colDesc}>{line.description}</Text>
-              <Text style={styles.colQty}>{line.quantity}</Text>
-              <Text style={styles.colUnit}>{line.unitPriceUsd}</Text>
-              <Text style={styles.colAmount}>{line.amountUsd}</Text>
+            <View key={line.id} style={s.tableRow}>
+              <Text style={s.colDesc}>{line.description}</Text>
+              <Text style={s.colQty}>{line.quantity}</Text>
+              <Text style={s.colUnit}>{line.unitPriceUsd} USD</Text>
+              <Text style={s.colAmount}>{line.amountUsd} USD</Text>
             </View>
           ))}
         </View>
 
-        <View style={styles.totals}>
-          <View style={styles.totalRow}>
-            <Text>Subtotal</Text>
+        <View style={s.totals}>
+          <View style={s.totalRow}>
+            <Text>{tr("Subtotal")}</Text>
             <Text>{invoice.subtotalUsd} USD</Text>
           </View>
-          <View style={styles.totalRow}>
-            <Text>VAT ({invoice.taxRatePercent}%)</Text>
+          <View style={s.totalRow}>
+            <Text>
+              {isAr ? "ضريبة القيمة المضافة" : "VAT"} ({invoice.taxRatePercent}%)
+            </Text>
             <Text>{invoice.taxUsd} USD</Text>
           </View>
-          <View style={styles.grandTotal}>
-            <Text>Total</Text>
+          <View style={s.grandTotal}>
+            <Text>{tr("Total")}</Text>
             <Text>{invoice.totalUsd} USD</Text>
           </View>
         </View>
 
-        {invoice.notes && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Notes</Text>
-            <Text>{invoice.notes}</Text>
-          </View>
-        )}
-
-        <Text style={styles.footer}>
-          {invoice.status === "paid"
-            ? "Paid in full."
-            : invoice.status === "void"
-              ? "This invoice is void and holds no commercial value."
-              : "Please reference the invoice number with your payment."}
-        </Text>
+        {invoice.notes && <Text style={s.notes}>{invoice.notes}</Text>}
       </Page>
     </Document>
   );
@@ -181,7 +219,8 @@ export async function GET(
 ) {
   const session = await auth();
   if (!session?.user) notFound();
-  if (!can(session.user.role, "billing:read")) notFound();
+  const isClient = session.user.role === "client";
+  if (!isClient && !can(session.user.role, "billing:read")) notFound();
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
@@ -189,6 +228,7 @@ export async function GET(
     .select({
       number: invoices.number,
       status: invoices.status,
+      clientId: invoices.clientId,
       clientName: clients.name,
       issueDate: invoices.issueDate,
       dueDate: invoices.dueDate,
@@ -203,24 +243,33 @@ export async function GET(
     .where(eq(invoices.id, id))
     .limit(1);
   if (!invoice || !invoice.number) notFound();
+  if (
+    isClient &&
+    (invoice.clientId !== session.user.clientId || invoice.status === "draft")
+  ) {
+    notFound();
+  }
 
-  const lines = await db
-    .select({
-      id: invoiceLines.id,
-      kind: invoiceLines.kind,
-      description: invoiceLines.description,
-      quantity: invoiceLines.quantity,
-      unitPriceUsd: invoiceLines.unitPriceUsd,
-      amountUsd: invoiceLines.amountUsd,
-    })
-    .from(invoiceLines)
-    .where(eq(invoiceLines.invoiceId, id))
-    .orderBy(asc(invoiceLines.position));
-
-  const settingsRow = await getSettings();
+  const [lines, settingsRow, locale] = await Promise.all([
+    db
+      .select({
+        id: invoiceLines.id,
+        kind: invoiceLines.kind,
+        description: invoiceLines.description,
+        quantity: invoiceLines.quantity,
+        unitPriceUsd: invoiceLines.unitPriceUsd,
+        amountUsd: invoiceLines.amountUsd,
+      })
+      .from(invoiceLines)
+      .where(eq(invoiceLines.invoiceId, id))
+      .orderBy(asc(invoiceLines.position)),
+    getSettings(),
+    getLocale(),
+  ]);
 
   const buffer = await renderToBuffer(
     <InvoicePdf
+      locale={locale}
       invoice={{
         number: invoice.number,
         status: invoice.status,
@@ -243,11 +292,12 @@ export async function GET(
     />,
   );
 
+  const safeName = safeDispositionFilename(`${invoice.number}.pdf`);
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${safeDispositionFilename(invoice.number)}.pdf"`,
-      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="${safeName}"`,
+      "Cache-Control": "no-store",
     },
   });
 }

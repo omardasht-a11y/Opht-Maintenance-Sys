@@ -11,6 +11,7 @@ import {
   type ActionState,
 } from "@/lib/form-state";
 import { WORK_ORDER_PRIORITY_LABELS } from "@/lib/work-orders";
+import { useLocale } from "@/lib/i18n/client";
 
 type DeviceOption = {
   id: string;
@@ -23,6 +24,7 @@ type DeviceOption = {
 const initialState: ActionState = {};
 
 export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[] }) {
+  const { tr } = useLocale();
   const [state, formAction, pending] = useActionState(
     createWorkOrder,
     initialState,
@@ -32,7 +34,7 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
     <form action={formAction} className="max-w-xl space-y-4">
       <div>
         <label htmlFor="deviceId" className={labelClass}>
-          Device *
+          {tr("Device *")}
         </label>
         <select
           id="deviceId"
@@ -42,7 +44,7 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
           defaultValue=""
         >
           <option value="" disabled>
-            Select a device…
+            {tr("Select a device…")}
           </option>
           {deviceOptions.map((d) => (
             <option key={d.id} value={d.id}>
@@ -54,7 +56,7 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
       </div>
       <div>
         <label htmlFor="priority" className={labelClass}>
-          Priority *
+          {tr("Priority *")}
         </label>
         <select
           id="priority"
@@ -65,14 +67,14 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
         >
           {Object.entries(WORK_ORDER_PRIORITY_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {tr(label)}
             </option>
           ))}
         </select>
       </div>
       <div>
         <label htmlFor="faultReport" className={labelClass}>
-          Fault report *
+          {tr("Fault report *")}
         </label>
         <textarea
           id="faultReport"
@@ -80,7 +82,7 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
           required
           rows={5}
           maxLength={8000}
-          placeholder="What the client reported, symptoms, error messages…"
+          placeholder={tr("What the client reported, symptoms, error messages…")}
           className={inputClass}
         />
       </div>
@@ -90,17 +92,17 @@ export function WorkOrderForm({ deviceOptions }: { deviceOptions: DeviceOption[]
         <p className="text-sm text-green-700">
           {state.success}{" "}
           <Link href="/work-orders" className="underline">
-            View all work orders
+            {tr("View all work orders")}
           </Link>
         </p>
       )}
 
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={buttonClass}>
-          {pending ? "Creating…" : "Create work order"}
+          {pending ? tr("Saving…") : tr("Create work order")}
         </button>
         <Link href="/work-orders" className={buttonSecondaryClass}>
-          Back to list
+          {tr("Back to list")}
         </Link>
       </div>
     </form>

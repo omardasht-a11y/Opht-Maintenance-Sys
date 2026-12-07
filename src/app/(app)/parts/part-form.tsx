@@ -8,6 +8,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -24,6 +25,8 @@ export function PartForm({
     notes: string | null;
   };
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     part ? updatePart : createPart,
     initialState,
@@ -34,7 +37,7 @@ export function PartForm({
       {part && <input type="hidden" name="id" value={part.id} />}
       <div>
         <label htmlFor="name" className={labelClass}>
-          Name
+          {isAr ? "اسم القطعة" : "Name"}
         </label>
         <input
           id="name"
@@ -45,10 +48,10 @@ export function PartForm({
           required
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="partNumber" className={labelClass}>
-            Part number
+            {isAr ? "رقم القطعة" : "Part number"}
           </label>
           <input
             id="partNumber"
@@ -61,7 +64,7 @@ export function PartForm({
         </div>
         <div>
           <label htmlFor="manufacturer" className={labelClass}>
-            Manufacturer (optional)
+            {isAr ? "الشركة المصنعة (اختياري)" : "Manufacturer (optional)"}
           </label>
           <input
             id="manufacturer"
@@ -72,10 +75,10 @@ export function PartForm({
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="unitCost" className={labelClass}>
-            Unit cost (USD, optional)
+            {isAr ? "تكلفة الوحدة (دولار، اختياري)" : "Unit cost (USD, optional)"}
           </label>
           <input
             id="unitCost"
@@ -89,7 +92,7 @@ export function PartForm({
         </div>
         <div>
           <label htmlFor="minStock" className={labelClass}>
-            Minimum stock
+            {isAr ? "الحد الأدنى للمخزون" : "Minimum stock"}
           </label>
           <input
             id="minStock"
@@ -100,15 +103,16 @@ export function PartForm({
             className={inputClass}
             required
           />
-          <p className="mt-1 text-xs text-gray-500">
-            The daily digest flags the part when total stock falls to or below
-            this.
+          <p className="mt-1 text-xs text-slate-500">
+            {isAr
+              ? "يُصدر النظام تنبيهاً يومياً عندما ينخفض إجمالي المخزون إلى هذا الحد أو أقل."
+              : "The daily digest flags the part when total stock falls to or below this."}
           </p>
         </div>
       </div>
       <div>
         <label htmlFor="notes" className={labelClass}>
-          Notes (optional)
+          {isAr ? "ملاحظات (اختياري)" : "Notes (optional)"}
         </label>
         <textarea
           id="notes"
@@ -120,13 +124,23 @@ export function PartForm({
         />
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : part ? "Save part" : "Add part"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : part
+            ? isAr
+              ? "حفظ القطعة"
+              : "Save part"
+            : isAr
+              ? "إضافة القطعة"
+              : "Add part"}
       </button>
     </form>
   );

@@ -4,6 +4,7 @@ import { Boxes, Plus, Warehouse } from "lucide-react";
 import { db } from "@/db";
 import { stockLocations } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -11,7 +12,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function StockLocationsPage() {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
 
   const rows = await db
     .select({
@@ -34,12 +38,12 @@ export default async function StockLocationsPage() {
           <>
             <Link href="/stock" className={buttonSecondaryClass}>
               <Boxes className="h-4 w-4 text-[#0F766E]" />
-              Stock &amp; movements
+              {tr("Stock & movements")}
             </Link>
             {can(user.role, "devices:write") && (
               <Link href="/stock/locations/new" className={buttonClass}>
                 <Plus className="h-4 w-4" />
-                Add location
+                {tr("Add location")}
               </Link>
             )}
           </>
@@ -52,11 +56,11 @@ export default async function StockLocationsPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Location</th>
-                  <th className="px-5 py-3 text-start">Type</th>
-                  <th className="px-5 py-3 text-start">Distinct parts</th>
-                  <th className="px-5 py-3 text-start">Total units</th>
-                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">{tr("Location")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Type")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Distinct parts")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Total units")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -91,8 +95,8 @@ export default async function StockLocationsPage() {
                           href={`/stock/locations/${row.id}/edit`}
                           className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                         >
-                          Edit
-                        </Link>
+                            {tr("Edit")}
+                          </Link>
                       )}
                     </td>
                   </tr>
@@ -109,7 +113,7 @@ export default async function StockLocationsPage() {
               can(user.role, "devices:write") ? (
                 <Link href="/stock/locations/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add location
+                  {tr("Add location")}
                 </Link>
               ) : undefined
             }

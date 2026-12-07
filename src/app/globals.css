@@ -99,7 +99,10 @@ html.dark .bg-white\/95 {
 
 html.dark .bg-gray-50,
 html.dark .bg-slate-50,
-html.dark .bg-slate-50\/80 {
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/40 {
   background-color: #142238 !important;
 }
 
@@ -143,8 +146,88 @@ html.dark .text-slate-500 {
 
 html.dark .hover\:bg-gray-50:hover,
 html.dark .hover\:bg-slate-50:hover,
-html.dark .hover\:bg-slate-50\/70:hover {
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/80:hover {
   background-color: #182942 !important;
+}
+
+/* Dark-mode optical teal & clinical tinted badges / banners */
+html.dark .text-\[\#0F766E\] {
+  color: #2dd4bf !important;
+}
+
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/90,
+html.dark .bg-teal-50\/60,
+html.dark .bg-teal-50\/50,
+html.dark .bg-teal-50\/40 {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+}
+html.dark .text-teal-800 {
+  color: #5eead4 !important;
+}
+html.dark .border-teal-200,
+html.dark .ring-teal-200\/80,
+html.dark .ring-teal-200 {
+  border-color: rgba(20, 184, 166, 0.35) !important;
+  --tw-ring-color: rgba(20, 184, 166, 0.35) !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+html.dark .border-emerald-200,
+html.dark .ring-emerald-200\/80 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+  --tw-ring-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.15) !important;
+}
+html.dark .text-sky-800 {
+  color: #7dd3fc !important;
+}
+html.dark .border-sky-200,
+html.dark .ring-sky-200\/80 {
+  border-color: rgba(14, 165, 233, 0.35) !important;
+  --tw-ring-color: rgba(14, 165, 233, 0.35) !important;
+}
+
+html.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+html.dark .border-amber-200,
+html.dark .ring-amber-200\/80 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+  --tw-ring-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+html.dark .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+html.dark .text-rose-800,
+html.dark .text-rose-700,
+html.dark .text-rose-600 {
+  color: #fda4af !important;
+}
+html.dark .border-rose-200,
+html.dark .ring-rose-200\/80 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+  --tw-ring-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark .ring-slate-200\/80 {
+  --tw-ring-color: #334155 !important;
 }
 
 /* Precision reticle subtle animation for auth hero */

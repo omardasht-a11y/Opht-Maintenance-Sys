@@ -13,6 +13,7 @@ import {
   workOrders,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { GeneratePmButton } from "./generate-button";
 import {
@@ -38,7 +39,10 @@ export default async function PmSchedulePage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const user = await requirePermission("devices:read");
+  const [user, { t, tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
   const { status: statusFilter } = await searchParams;
   const activeFilter = STATUS_FILTERS.includes(statusFilter as PmScheduleStatus)
     ? (statusFilter as PmScheduleStatus)
@@ -103,7 +107,9 @@ export default async function PmSchedulePage({
                 : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             }`}
           >
-            {filter === "all" ? "All" : PM_SCHEDULE_STATUS_LABELS[filter]}
+            {filter === "all"
+              ? t("common.all")
+              : tr(PM_SCHEDULE_STATUS_LABELS[filter])}
           </Link>
         ))}
       </div>
@@ -114,12 +120,12 @@ export default async function PmSchedulePage({
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Due</th>
-                  <th className="px-5 py-3 text-start">Client / site</th>
-                  <th className="px-5 py-3 text-start">Device</th>
-                  <th className="px-5 py-3 text-start">Template</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-start">{tr("Due")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Client / site")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Device")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Template")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Work order")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>

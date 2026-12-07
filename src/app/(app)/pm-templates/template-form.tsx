@@ -12,6 +12,7 @@ import {
   buttonSecondaryClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 import { DEVICE_CATEGORY_LABELS } from "@/lib/labels";
 import type { DeviceCategory } from "@/db/schema";
 
@@ -32,6 +33,8 @@ export function PmTemplateForm({
   };
   initialItems?: Item[];
 }) {
+  const { locale, tr } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     template ? updatePmTemplate : createPmTemplate,
     initialState,
@@ -67,10 +70,10 @@ export function PmTemplateForm({
       {template && <input type="hidden" name="id" value={template.id} />}
       <input type="hidden" name="items" value={JSON.stringify(items)} />
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="name" className={labelClass}>
-            Template name
+            {isAr ? "اسم القالب" : "Template name"}
           </label>
           <input
             id="name"
@@ -83,7 +86,7 @@ export function PmTemplateForm({
         </div>
         <div>
           <label htmlFor="deviceCategory" className={labelClass}>
-            Device category
+            {isAr ? "فئة الجهاز" : "Device category"}
           </label>
           <select
             id="deviceCategory"
@@ -93,7 +96,7 @@ export function PmTemplateForm({
           >
             {Object.entries(DEVICE_CATEGORY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {tr(label)}
               </option>
             ))}
           </select>
@@ -101,7 +104,7 @@ export function PmTemplateForm({
       </div>
       <div>
         <label htmlFor="description" className={labelClass}>
-          Description (optional)
+          {isAr ? "الوصف (اختياري)" : "Description (optional)"}
         </label>
         <textarea
           id="description"
@@ -114,19 +117,25 @@ export function PmTemplateForm({
       </div>
 
       <div>
-        <span className={labelClass}>Checklist items</span>
+        <span className={labelClass}>
+          {isAr ? "بنود قائمة الفحص" : "Checklist items"}
+        </span>
         <div className="mt-1 space-y-2">
           {items.map((item, index) => (
             <div key={index} className="flex items-start gap-2">
-              <span className="pt-2 text-xs text-gray-400">{index + 1}.</span>
+              <span className="pt-2 text-xs text-slate-400">{index + 1}.</span>
               <input
                 value={item.itemText}
                 onChange={(e) => updateItem(index, { itemText: e.target.value })}
                 maxLength={500}
-                placeholder="e.g. Check irrigation fluid flow and aspiration"
+                placeholder={
+                  isAr
+                    ? "مثال: فحص تدفق سائل الإرواء والشفط"
+                    : "e.g. Check irrigation fluid flow and aspiration"
+                }
                 className={inputClass}
               />
-              <label className="flex shrink-0 items-center gap-1 pt-2 text-xs text-gray-600">
+              <label className="flex shrink-0 items-center gap-1 pt-2 text-xs text-slate-600 dark:text-slate-300">
                 <input
                   type="checkbox"
                   checked={item.required}
@@ -134,14 +143,14 @@ export function PmTemplateForm({
                     updateItem(index, { required: e.target.checked })
                   }
                 />
-                Required
+                {isAr ? "مطلوب" : "Required"}
               </label>
               <button
                 type="button"
                 onClick={() => moveItem(index, -1)}
                 disabled={index === 0}
-                className="pt-1 text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30"
-                aria-label="Move up"
+                className="pt-1 text-xs text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                aria-label={isAr ? "تحريك لأعلى" : "Move up"}
               >
                 ↑
               </button>
@@ -149,8 +158,8 @@ export function PmTemplateForm({
                 type="button"
                 onClick={() => moveItem(index, 1)}
                 disabled={index === items.length - 1}
-                className="pt-1 text-xs text-gray-400 hover:text-gray-600 disabled:opacity-30"
-                aria-label="Move down"
+                className="pt-1 text-xs text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                aria-label={isAr ? "تحريك لأسفل" : "Move down"}
               >
                 ↓
               </button>
@@ -158,8 +167,8 @@ export function PmTemplateForm({
                 type="button"
                 onClick={() => removeItem(index)}
                 disabled={items.length === 1}
-                className="pt-1 text-xs text-red-500 hover:text-red-700 disabled:opacity-30"
-                aria-label="Remove item"
+                className="pt-1 text-xs text-rose-500 hover:text-rose-700 disabled:opacity-30"
+                aria-label={isAr ? "حذف البند" : "Remove item"}
               >
                 ✕
               </button>
@@ -171,27 +180,33 @@ export function PmTemplateForm({
           onClick={() => setItems((prev) => [...prev, { itemText: "", required: true }])}
           className={buttonSecondaryClass + " mt-2"}
         >
-          Add item
+          {isAr ? "إضافة بند" : "Add item"}
         </button>
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending
-          ? "Saving…"
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
           : template
-            ? "Save (bumps version)"
-            : "Create template"}
+            ? isAr
+              ? "حفظ (إصدار نسخة جديدة)"
+              : "Save (bumps version)"
+            : isAr
+              ? "إنشاء القالب"
+              : "Create template"}
       </button>
       {template && (
-        <p className="text-xs text-gray-500">
-          Current version: {template.version}. Saving creates version{" "}
-          {template.version + 1}; completed checklists keep the version they
-          were executed against.
+        <p className="text-xs text-slate-500">
+          {isAr
+            ? `النسخة الحالية: ${template.version}. الحفظ ينشئ النسخة ${template.version + 1}؛ قوائم الفحص المكتملة تحتفظ بالنسخة التي نُفذت عليها.`
+            : `Current version: ${template.version}. Saving creates version ${template.version + 1}; completed checklists keep the version they were executed against.`}
         </p>
       )}
     </form>

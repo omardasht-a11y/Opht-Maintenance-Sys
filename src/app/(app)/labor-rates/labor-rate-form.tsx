@@ -8,6 +8,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -23,6 +24,8 @@ export function LaborRateForm({
     notes: string | null;
   };
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     rate ? updateLaborRate : createLaborRate,
     initialState,
@@ -33,7 +36,7 @@ export function LaborRateForm({
       {rate && <input type="hidden" name="id" value={rate.id} />}
       <div>
         <label htmlFor="name" className={labelClass}>
-          Name
+          {isAr ? "اسم الفئة" : "Name"}
         </label>
         <input
           id="name"
@@ -41,13 +44,17 @@ export function LaborRateForm({
           maxLength={200}
           defaultValue={rate?.name ?? ""}
           className={inputClass}
-          placeholder="e.g. Senior biomedical engineer"
+          placeholder={
+            isAr
+              ? "مثال: مهندس أجهزة طبية أول"
+              : "e.g. Senior biomedical engineer"
+          }
           required
         />
       </div>
       <div>
         <label htmlFor="hourlyRate" className={labelClass}>
-          Hourly rate (USD)
+          {isAr ? "أجر الساعة (دولار)" : "Hourly rate (USD)"}
         </label>
         <input
           id="hourlyRate"
@@ -61,32 +68,33 @@ export function LaborRateForm({
         />
       </div>
       <div className="space-y-2">
-        <label className="flex items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             name="isDefault"
             defaultChecked={rate?.isDefault ?? false}
-            className="h-4 w-4 rounded border-gray-300"
+            className="h-4 w-4 rounded border-slate-300"
           />
-          Default rate
-          <span className="text-xs text-gray-500">
-            used when a work order has no contract rate; making this the
-            default clears the flag on the current one
+          {isAr ? "السعر الافتراضي" : "Default rate"}
+          <span className="text-xs text-slate-500">
+            {isAr
+              ? "يُستخدم عندما لا يحتوي أمر العمل على سعر عقد؛ تعيينه كافتراضي يلغي التعيين عن السعر السابق"
+              : "used when a work order has no contract rate; making this the default clears the flag on the current one"}
           </span>
         </label>
-        <label className="flex items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             name="active"
             defaultChecked={rate?.active ?? true}
-            className="h-4 w-4 rounded border-gray-300"
+            className="h-4 w-4 rounded border-slate-300"
           />
-          Active
+          {isAr ? "نشط" : "Active"}
         </label>
       </div>
       <div>
         <label htmlFor="notes" className={labelClass}>
-          Notes (optional)
+          {isAr ? "ملاحظات (اختياري)" : "Notes (optional)"}
         </label>
         <textarea
           id="notes"
@@ -98,13 +106,23 @@ export function LaborRateForm({
         />
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : rate ? "Save rate" : "Add rate"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : rate
+            ? isAr
+              ? "حفظ السعر"
+              : "Save rate"
+            : isAr
+              ? "إضافة السعر"
+              : "Add rate"}
       </button>
     </form>
   );

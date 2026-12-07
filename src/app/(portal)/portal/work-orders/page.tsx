@@ -4,13 +4,14 @@ import { Wrench } from "lucide-react";
 import { db } from "@/db";
 import { deviceModels, devices, sites, workOrders } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 export default async function PortalWorkOrdersPage() {
-  const user = await requirePortalUser();
+  const [user, { tr }] = await Promise.all([requirePortalUser(), getI18n()]);
 
   const rows = await db
     .select({
@@ -46,12 +47,12 @@ export default async function PortalWorkOrdersPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Number</th>
-                  <th className="px-5 py-3 text-start">Device</th>
-                  <th className="px-5 py-3 text-start">Type</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Opened</th>
-                  <th className="px-5 py-3 text-start">Closed</th>
+                  <th className="px-5 py-3 text-start">{tr("Number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Device")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Type")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Opened")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Closed")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

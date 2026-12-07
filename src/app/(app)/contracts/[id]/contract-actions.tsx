@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { activateContract, terminateContract } from "../actions";
 import { buttonSecondaryClass } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 export function ContractActions({
   contractId,
@@ -11,6 +12,8 @@ export function ContractActions({
   contractId: string;
   status: string;
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +36,13 @@ export function ContractActions({
           className={buttonSecondaryClass}
           onClick={() => run(activateContract)}
         >
-          {pending ? "Working…" : "Activate contract"}
+          {pending
+            ? isAr
+              ? "جارٍ التنفيذ..."
+              : "Working…"
+            : isAr
+              ? "تفعيل العقد"
+              : "Activate contract"}
         </button>
       )}
       {status === "active" && (
@@ -43,7 +52,13 @@ export function ContractActions({
           className={buttonSecondaryClass}
           onClick={() => run(terminateContract)}
         >
-          {pending ? "Working…" : "Terminate contract"}
+          {pending
+            ? isAr
+              ? "جارٍ التنفيذ..."
+              : "Working…"
+            : isAr
+              ? "إنهاء العقد"
+              : "Terminate contract"}
         </button>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}

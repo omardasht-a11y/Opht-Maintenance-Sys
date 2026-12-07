@@ -8,6 +8,7 @@ import {
 } from "./actions";
 import type { ActionState } from "@/lib/form-state";
 import { buttonClass, buttonSecondaryClass, inputClass, labelClass } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 export function ApproveButton({
   userId,
@@ -18,6 +19,8 @@ export function ApproveButton({
   needsClient: boolean;
   clientOptions: { id: string; name: string }[];
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(
     approvePortalUser,
     {} as ActionState,
@@ -27,7 +30,7 @@ export function ApproveButton({
       <input type="hidden" name="userId" value={userId} />
       {needsClient && (
         <select name="clientId" required className={inputClass}>
-          <option value="">Assign client…</option>
+          <option value="">{isAr ? "تعيين العميل..." : "Assign client…"}</option>
           {clientOptions.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -36,16 +39,24 @@ export function ApproveButton({
         </select>
       )}
       <button type="submit" disabled={pending} className={buttonSecondaryClass}>
-        {pending ? "Approving…" : "Approve"}
+        {pending
+          ? isAr
+            ? "جارٍ الاعتماد..."
+            : "Approving…"
+          : isAr
+            ? "اعتماد الحساب"
+            : "Approve"}
       </button>
       {state.error && (
-        <p className="text-xs text-red-600">{state.error}</p>
+        <p className="text-xs text-rose-600">{state.error}</p>
       )}
     </form>
   );
 }
 
 export function RevokeButton({ inviteId }: { inviteId: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(
     revokePortalInvite,
     {} as ActionState,
@@ -54,10 +65,16 @@ export function RevokeButton({ inviteId }: { inviteId: string }) {
     <form action={action}>
       <input type="hidden" name="inviteId" value={inviteId} />
       <button type="submit" disabled={pending} className={buttonSecondaryClass}>
-        {pending ? "Revoking…" : "Revoke"}
+        {pending
+          ? isAr
+            ? "جارٍ الإلغاء..."
+            : "Revoking…"
+          : isAr
+            ? "إلغاء الدعوة"
+            : "Revoke"}
       </button>
       {state.error && (
-        <p className="mt-1 text-xs text-red-600">{state.error}</p>
+        <p className="mt-1 text-xs text-rose-600">{state.error}</p>
       )}
     </form>
   );
@@ -68,6 +85,8 @@ export function InviteForm({
 }: {
   clientOptions: { id: string; name: string }[];
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, action, pending] = useActionState(
     createPortalInvite,
     {} as ActionState,
@@ -82,10 +101,10 @@ export function InviteForm({
     <form action={action} className="mt-3 space-y-3">
       <div>
         <label htmlFor="invite-client" className={labelClass}>
-          Client
+          {isAr ? "العميل" : "Client"}
         </label>
         <select id="invite-client" name="clientId" required className={inputClass}>
-          <option value="">Select a client…</option>
+          <option value="">{isAr ? "اختر العميل..." : "Select a client…"}</option>
           {clientOptions.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -95,19 +114,23 @@ export function InviteForm({
       </div>
       <div>
         <label htmlFor="invite-email" className={labelClass}>
-          Email (optional)
+          {isAr ? "البريد الإلكتروني (اختياري)" : "Email (optional)"}
         </label>
         <input
           id="invite-email"
           name="email"
           type="email"
           className={inputClass}
-          placeholder="Restrict the invite to this address"
+          placeholder={
+            isAr
+              ? "قصر الدعوة على هذا البريد الإلكتروني فقط"
+              : "Restrict the invite to this address"
+          }
         />
       </div>
       <div>
         <label htmlFor="invite-days" className={labelClass}>
-          Valid for (days)
+          {isAr ? "صلاحية الرابط (بالأيام)" : "Valid for (days)"}
         </label>
         <input
           id="invite-days"
@@ -119,28 +142,40 @@ export function InviteForm({
           className={inputClass}
         />
       </div>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {link && (
-        <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm">
-          <p className="font-medium text-green-800">Invite link</p>
-          <code className="mt-1 block break-all text-xs text-green-900">
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">
+          <p className="font-medium text-emerald-700 dark:text-emerald-300">
+            {isAr ? "رابط الدعوة" : "Invite link"}
+          </p>
+          <code className="mt-1 block break-all text-xs text-emerald-900 dark:text-emerald-200">
             {link}
           </code>
           <button
             type="button"
             onClick={() => {
               navigator.clipboard.writeText(link);
-              setCopied("Copied");
+              setCopied(isAr ? "تم النسخ" : "Copied");
             }}
-            className="mt-2 text-xs font-medium text-green-800 underline"
+            className="mt-2 text-xs font-medium text-emerald-700 underline dark:text-emerald-300"
           >
-            Copy link
+            {isAr ? "نسخ الرابط" : "Copy link"}
           </button>
-          {copied && <span className="ml-2 text-xs text-green-700">{copied}</span>}
+          {copied && (
+            <span className="ms-2 text-xs text-emerald-600 dark:text-emerald-300">
+              {copied}
+            </span>
+          )}
         </div>
       )}
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Creating…" : "Create invite"}
+        {pending
+          ? isAr
+            ? "جارٍ الإنشاء..."
+            : "Creating…"
+          : isAr
+            ? "إنشاء دعوة"
+            : "Create invite"}
       </button>
     </form>
   );

@@ -4,6 +4,7 @@ import { ExternalLink, LifeBuoy, Plus } from "lucide-react";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import {
   TICKET_PRIORITY_LABELS,
   TICKET_STATUS_LABELS,
@@ -14,7 +15,7 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 export default async function PortalTicketsPage() {
-  const user = await requirePortalUser();
+  const [user, { tr }] = await Promise.all([requirePortalUser(), getI18n()]);
 
   const rows = await db
     .select({
@@ -38,7 +39,7 @@ export default async function PortalTicketsPage() {
         actions={
           <Link href="/portal/tickets/new" className={buttonClass}>
             <Plus className="h-4 w-4" />
-            New ticket
+            {tr("New ticket")}
           </Link>
         }
       />
@@ -49,12 +50,12 @@ export default async function PortalTicketsPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Number</th>
-                  <th className="px-5 py-3 text-start">Title</th>
-                  <th className="px-5 py-3 text-start">Priority</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Submitted</th>
-                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-start">{tr("Number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Title")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Priority")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Submitted")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Work order")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -92,7 +93,7 @@ export default async function PortalTicketsPage() {
                           href={`/portal/work-orders/${row.workOrderId}`}
                           className="inline-flex items-center gap-1 font-medium text-[#0F766E] hover:underline"
                         >
-                          View WO
+                          {tr("View WO")}
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                       ) : (
@@ -112,7 +113,7 @@ export default async function PortalTicketsPage() {
             action={
               <Link href="/portal/tickets/new" className={buttonClass}>
                 <Plus className="h-4 w-4" />
-                New ticket
+                {tr("New ticket")}
               </Link>
             }
           />

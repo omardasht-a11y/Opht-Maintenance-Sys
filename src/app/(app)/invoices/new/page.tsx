@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
+import { Building2, ChevronRight } from "lucide-react";
 import { db } from "@/db";
 import { clients } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
-import { InvoiceBuilder } from "../invoice-builder";
+import { isUuid } from "@/lib/db-errors";
 import { billableData } from "@/lib/billing";
 import { getSettings } from "@/lib/settings";
+import { getI18n } from "@/lib/i18n/server";
+import { FormPageShell } from "@/components/ui/form-page-shell";
+import { InvoiceBuilder } from "../invoice-builder";
 
 export default async function NewInvoicePage({
   searchParams,
@@ -13,7 +18,11 @@ export default async function NewInvoicePage({
   searchParams: Promise<{ clientId?: string }>;
 }) {
   await requirePermission("billing:write");
-  const { clientId } = await searchParams;
+  const [{ clientId }, { locale, t }] = await Promise.all([
+    searchParams,
+    getI18n(),
+  ]);
+  const isAr = locale === "ar";
 
   if (!clientId) {
     const clientRows = await db
@@ -22,31 +31,42 @@ export default async function NewInvoicePage({
       .orderBy(asc(clients.name));
 
     return (
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">New invoice</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Choose the client to bill. The builder collects their resolved work
-          orders and due contract fee periods.
-        </p>
-        <div className="mt-4 max-w-xl divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
+      <FormPageShell
+        backHref="/invoices"
+        backLabel={t("nav.invoices")}
+        title={t("page.invoices.new")}
+        subtitle={
+          isAr
+            ? "اختر العميل لإصدار الفاتورة؛ سيجمع منشئ الفواتير أوامر العمل المكتملة ورسوم العقود المستحقة."
+            : "Choose the client to bill. The builder collects their resolved work orders and due contract fee periods."
+        }
+        maxWidth="max-w-2xl"
+      >
+        <div className="divide-y divide-slate-100">
           {clientRows.map((c) => (
             <Link
               key={c.id}
               href={`/invoices/new?clientId=${c.id}`}
-              className="block px-4 py-3 text-sm font-medium text-gray-900 hover:bg-gray-50"
+              className="flex items-center justify-between gap-3 py-3 text-sm font-medium text-slate-900 transition hover:text-[#0F766E]"
             >
-              {c.name}
+              <span className="flex items-center gap-2.5">
+                <Building2 className="h-4 w-4 text-slate-400" />
+                {c.name}
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400 rtl:rotate-180" />
             </Link>
           ))}
           {clientRows.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-gray-500">
-              No clients yet.
+            <p className="py-6 text-center text-sm text-slate-500">
+              {isAr ? "لا يوجد عملاء بعد." : "No clients yet."}
             </p>
           )}
         </div>
-      </div>
+      </FormPageShell>
     );
   }
+
+  if (!isUuid(clientId)) notFound();
 
   const [[client], data, settingsRow] = await Promise.all([
     db
@@ -57,23 +77,23 @@ export default async function NewInvoicePage({
     billableData(clientId),
     getSettings(),
   ]);
-  if (!client) {
-    return (
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">New invoice</h1>
-        <p className="mt-1 text-sm text-red-600">Client not found.</p>
-      </div>
-    );
-  }
+  if (!client) notFound();
 
   return (
-    <InvoiceBuilder
-      clientId={client.id}
-      clientName={client.name}
-      taxRatePercent={Number(settingsRow.taxRatePercent ?? "0")}
-      defaultLaborRateUsd={data.defaultLaborRateUsd}
-      workOrders={data.workOrders}
-      contractFees={data.contractFees}
-    />
+    <FormPageShell
+      backHref="/invoices/new"
+      backLabel={isAr ? "اختيار عميل آخر" : "Choose another client"}
+      title={`${t("page.invoices.new")} — ${client.name}`}
+      maxWidth="max-w-5xl"
+    >
+      <InvoiceBuilder
+        clientId={client.id}
+        clientName={client.name}
+        taxRatePercent={Number(settingsRow.taxRatePercent ?? "0")}
+        defaultLaborRateUsd={data.defaultLaborRateUsd}
+        workOrders={data.workOrders}
+        contractFees={data.contractFees}
+      />
+    </FormPageShell>
   );
 }

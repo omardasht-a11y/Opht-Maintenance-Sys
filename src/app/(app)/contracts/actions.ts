@@ -41,6 +41,11 @@ const contractSchema = z.object({
     .max(100_000)
     .optional()
     .or(z.literal("")),
+  coverageTier: z
+    .enum(["pm_only", "labor_pm", "comprehensive"])
+    .default("pm_only"),
+  slaResponseHours: z.coerce.number().int().min(1).max(720).default(24),
+  slaResolutionHours: z.coerce.number().int().min(1).max(2160).default(72),
   notes: z.string().trim().max(2000).optional(),
 });
 
@@ -79,6 +84,9 @@ export async function createContract(
             data.laborRate === "" || data.laborRate === undefined
               ? null
               : data.laborRate.toFixed(2),
+          coverageTier: data.coverageTier,
+          slaResponseHours: data.slaResponseHours,
+          slaResolutionHours: data.slaResolutionHours,
           notes: data.notes || null,
         })
         .returning({ id: contracts.id });
@@ -162,6 +170,9 @@ export async function updateContract(
           data.laborRate === "" || data.laborRate === undefined
             ? null
             : data.laborRate.toFixed(2),
+        coverageTier: data.coverageTier,
+        slaResponseHours: data.slaResponseHours,
+        slaResolutionHours: data.slaResolutionHours,
         notes: data.notes || null,
         updatedAt: new Date(),
       })

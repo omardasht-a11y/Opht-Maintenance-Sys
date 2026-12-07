@@ -24,6 +24,8 @@ async function clientIp(): Promise<string | null> {
 const measuredValueSchema = z.object({
   parameter: z.string().trim().min(1, "Parameter is required").max(200),
   measured: z.string().trim().min(1, "Measured value is required").max(100),
+  asFound: z.string().trim().max(100).optional(),
+  asLeft: z.string().trim().max(100).optional(),
   expected: z.string().trim().max(100).optional(),
   tolerance: z.string().trim().max(100).optional(),
 });
@@ -66,6 +68,8 @@ const baseSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Next due must be a date")
     .optional()
     .or(z.literal("")),
+  ambientTempC: z.string().trim().optional().or(z.literal("")),
+  relativeHumidityPct: z.string().trim().optional().or(z.literal("")),
   notes: z.string().trim().max(4000).optional(),
 });
 
@@ -131,6 +135,15 @@ export async function createCalibration(
       standardCertificateNumber: standard.certificateNumber,
       standardCertificateExpiry: standard.certificateExpiry,
       nextDueDate: data.nextDueDate || null,
+      ambientTempC:
+        data.ambientTempC && Number.isFinite(Number(data.ambientTempC))
+          ? Number(data.ambientTempC).toFixed(2)
+          : null,
+      relativeHumidityPct:
+        data.relativeHumidityPct &&
+        Number.isFinite(Number(data.relativeHumidityPct))
+          ? Number(data.relativeHumidityPct).toFixed(2)
+          : null,
       notes: data.notes || null,
     })
     .returning({ id: calibrationRecords.id });
@@ -209,6 +222,15 @@ export async function updateCalibration(
       standardCertificateNumber: standard.certificateNumber,
       standardCertificateExpiry: standard.certificateExpiry,
       nextDueDate: data.nextDueDate || null,
+      ambientTempC:
+        data.ambientTempC && Number.isFinite(Number(data.ambientTempC))
+          ? Number(data.ambientTempC).toFixed(2)
+          : null,
+      relativeHumidityPct:
+        data.relativeHumidityPct &&
+        Number.isFinite(Number(data.relativeHumidityPct))
+          ? Number(data.relativeHumidityPct).toFixed(2)
+          : null,
       notes: data.notes || null,
       updatedAt: new Date(),
     })

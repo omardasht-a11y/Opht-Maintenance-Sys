@@ -17,6 +17,7 @@ import {
 } from "@/lib/form-state";
 import { useQueuedAction } from "@/lib/offline/use-queued-action";
 import { WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
+import { useLocale } from "@/lib/i18n/client";
 import type { WorkOrderStatus } from "@/db/schema";
 
 const initialState: ActionState = {};
@@ -41,6 +42,8 @@ export function AssignForm({
   technicians: { id: string; name: string }[];
   currentTechnicianId: string | null;
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     assignWorkOrder,
     initialState,
@@ -51,7 +54,7 @@ export function AssignForm({
       <input type="hidden" name="id" value={workOrderId} />
       <div>
         <label htmlFor="technicianId" className={labelClass}>
-          Assigned technician
+          {isAr ? "الفني المكلّف" : "Assigned technician"}
         </label>
         <select
           id="technicianId"
@@ -60,7 +63,7 @@ export function AssignForm({
           className={inputClass}
         >
           <option value="" disabled>
-            Select a technician…
+            {isAr ? "اختر فنياً..." : "Select a technician…"}
           </option>
           {technicians.map((t) => (
             <option key={t.id} value={t.id}>
@@ -71,7 +74,13 @@ export function AssignForm({
       </div>
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Assigning…" : "Assign"}
+        {pending
+          ? isAr
+            ? "جارٍ التعيين..."
+            : "Assigning…"
+          : isAr
+            ? "تعيين"
+            : "Assign"}
       </button>
     </form>
   );
@@ -84,6 +93,8 @@ export function StatusForm({
   workOrderId: string;
   nextStatuses: WorkOrderStatus[];
 }) {
+  const { locale, tr } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useQueuedAction(
     changeWorkOrderStatus,
     (formData) => ({
@@ -98,8 +109,10 @@ export function StatusForm({
 
   if (nextStatuses.length === 0) {
     return (
-      <p className="text-sm text-gray-500">
-        This work order is invoiced; its lifecycle is complete.
+      <p className="text-sm text-slate-500">
+        {isAr
+          ? "تمت فوترة أمر العمل هذا واكتملت دورة حياته."
+          : "This work order is invoiced; its lifecycle is complete."}
       </p>
     );
   }
@@ -109,34 +122,42 @@ export function StatusForm({
       <input type="hidden" name="id" value={workOrderId} />
       <div>
         <label htmlFor="status" className={labelClass}>
-          Move status to
+          {isAr ? "نقل الحالة إلى" : "Move status to"}
         </label>
         <select id="status" name="status" required className={inputClass} defaultValue="">
           <option value="" disabled>
-            Select status…
+            {isAr ? "اختر الحالة..." : "Select status…"}
           </option>
           {nextStatuses.map((s) => (
             <option key={s} value={s}>
-              {WORK_ORDER_STATUS_LABELS[s]}
+              {tr(WORK_ORDER_STATUS_LABELS[s])}
             </option>
           ))}
         </select>
       </div>
       <div>
         <label htmlFor="statusNote" className={labelClass}>
-          Note (optional)
+          {isAr ? "ملاحظة (اختياري)" : "Note (optional)"}
         </label>
         <input id="statusNote" name="note" maxLength={4000} className={inputClass} />
       </div>
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Updating…" : "Update status"}
+        {pending
+          ? isAr
+            ? "جارٍ التحديث..."
+            : "Updating…"
+          : isAr
+            ? "تحديث الحالة"
+            : "Update status"}
       </button>
     </form>
   );
 }
 
 export function NoteForm({ workOrderId }: { workOrderId: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useQueuedAction(
     addWorkOrderNote,
     (formData) => ({
@@ -150,7 +171,7 @@ export function NoteForm({ workOrderId }: { workOrderId: string }) {
       <input type="hidden" name="id" value={workOrderId} />
       <div>
         <label htmlFor="note" className={labelClass}>
-          Add note
+          {isAr ? "إضافة ملاحظة" : "Add note"}
         </label>
         <textarea
           id="note"
@@ -163,13 +184,21 @@ export function NoteForm({ workOrderId }: { workOrderId: string }) {
       </div>
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Adding…" : "Add note"}
+        {pending
+          ? isAr
+            ? "جارٍ الإضافة..."
+            : "Adding…"
+          : isAr
+            ? "إضافة ملاحظة"
+            : "Add note"}
       </button>
     </form>
   );
 }
 
 export function TimeForm({ workOrderId }: { workOrderId: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useQueuedAction(
     addWorkOrderTime,
     (formData) => ({
@@ -188,7 +217,7 @@ export function TimeForm({ workOrderId }: { workOrderId: string }) {
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label htmlFor="minutes" className={labelClass}>
-            Minutes
+            {isAr ? "الدقائق" : "Minutes"}
           </label>
           <input
             id="minutes"
@@ -202,14 +231,20 @@ export function TimeForm({ workOrderId }: { workOrderId: string }) {
         </div>
         <div className="col-span-2">
           <label htmlFor="timeNote" className={labelClass}>
-            What was done
+            {isAr ? "ما تم إنجازه" : "What was done"}
           </label>
           <input id="timeNote" name="note" maxLength={2000} className={inputClass} />
         </div>
       </div>
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Adding…" : "Log time"}
+        {pending
+          ? isAr
+            ? "جارٍ التسجيل..."
+            : "Adding…"
+          : isAr
+            ? "تسجيل الوقت"
+            : "Log time"}
       </button>
     </form>
   );
@@ -224,6 +259,8 @@ export function PartForm({
   catalogParts: { id: string; name: string; partNumber: string; unitCostUsd: string | null }[];
   locations: { id: string; name: string }[];
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useQueuedAction(
     addWorkOrderPart,
     (formData) => ({
@@ -247,7 +284,7 @@ export function PartForm({
       {selectedPart && <input type="hidden" name="partId" value={selectedPart.id} />}
       <div>
         <label htmlFor="catalogPart" className={labelClass}>
-          From catalog (optional)
+          {isAr ? "من دليل القطع (اختياري)" : "From catalog (optional)"}
         </label>
         <select
           id="catalogPart"
@@ -255,7 +292,11 @@ export function PartForm({
           onChange={(e) => setSelectedPartId(e.target.value)}
           className={inputClass}
         >
-          <option value="">Free-text part (no stock tracking)</option>
+          <option value="">
+            {isAr
+              ? "قطعة نصية حرة (بدون خصم من المخزون)"
+              : "Free-text part (no stock tracking)"}
+          </option>
           {catalogParts.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} ({p.partNumber})
@@ -265,7 +306,7 @@ export function PartForm({
       </div>
       <div>
         <label htmlFor="partName" className={labelClass}>
-          Part
+          {isAr ? "قطعة الغيار" : "Part"}
         </label>
         <input
           id="partName"
@@ -281,7 +322,7 @@ export function PartForm({
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label htmlFor="quantity" className={labelClass}>
-            Quantity
+            {isAr ? "الكمية" : "Quantity"}
           </label>
           <input
             id="quantity"
@@ -294,7 +335,7 @@ export function PartForm({
         </div>
         <div>
           <label htmlFor="unitCost" className={labelClass}>
-            Unit cost (USD)
+            {isAr ? "تكلفة الوحدة (دولار)" : "Unit cost (USD)"}
           </label>
           <input
             id="unitCost"
@@ -312,25 +353,34 @@ export function PartForm({
       {selectedPart && (
         <div>
           <label htmlFor="locationId" className={labelClass}>
-            Consume stock from
+            {isAr ? "صرف المخزون من" : "Consume stock from"}
           </label>
           <select id="locationId" name="locationId" className={inputClass}>
-            <option value="">Do not touch stock</option>
+            <option value="">
+              {isAr ? "عدم الخصم من المخزون" : "Do not touch stock"}
+            </option>
             {locations.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-gray-500">
-            Choosing a location records a consumption movement in the stock
-            ledger for this work order.
+          <p className="mt-1 text-xs text-slate-500">
+            {isAr
+              ? "اختيار موقع يسجل حركة صرف مخزون مرتبطة بأمر العمل هذا."
+              : "Choosing a location records a consumption movement in the stock ledger for this work order."}
           </p>
         </div>
       )}
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Adding…" : "Add part"}
+        {pending
+          ? isAr
+            ? "جارٍ الإضافة..."
+            : "Adding…"
+          : isAr
+            ? "إضافة قطعة"
+            : "Add part"}
       </button>
     </form>
   );
@@ -343,6 +393,8 @@ export function ResolutionForm({
   workOrderId: string;
   currentNotes: string | null;
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     updateResolution,
     initialState,
@@ -353,7 +405,7 @@ export function ResolutionForm({
       <input type="hidden" name="id" value={workOrderId} />
       <div>
         <label htmlFor="resolutionNotes" className={labelClass}>
-          Resolution notes
+          {isAr ? "ملاحظات الحل والإصلاح" : "Resolution notes"}
         </label>
         <textarea
           id="resolutionNotes"
@@ -366,7 +418,13 @@ export function ResolutionForm({
       </div>
       <Feedback state={state} />
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : "Save resolution"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : isAr
+            ? "حفظ ملاحظات الحل"
+            : "Save resolution"}
       </button>
     </form>
   );

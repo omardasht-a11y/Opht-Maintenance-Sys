@@ -1,7 +1,13 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
 import { auth } from "@/auth";
+import { db } from "@/db";
+import { clients, type UserRole } from "@/db/schema";
+import { isUuid } from "@/lib/db-errors";
 import { assertCan, type Permission } from "@/lib/rbac";
-import type { UserRole } from "@/db/schema";
+
+export const PORTAL_PREVIEW_CLIENT_COOKIE = "opht-portal-client-id";
 
 export type SessionUser = {
   id: string;
@@ -9,6 +15,11 @@ export type SessionUser = {
   email: string;
   role: UserRole;
   clientId: string | null;
+};
+
+export type PortalSessionUser = SessionUser & {
+  clientId: string;
+  isStaffPreview: boolean;
 };
 
 /** For server components and actions: returns the user or redirects to login. */
@@ -25,7 +36,9 @@ export async function requireUser(): Promise<SessionUser> {
 }
 
 /** For server actions: throws instead of redirecting so callers can handle it. */
-export async function requirePermission(permission: Permission): Promise<SessionUser> {
+export async function requirePermission(
+  permission: Permission,
+): Promise<SessionUser> {
   const user = await requireUser();
   assertCan(user.role, permission);
   return user;
@@ -42,11 +55,43 @@ export async function requireStaffUser(): Promise<SessionUser> {
 }
 
 /**
- * For client portal pages and actions: requires a signed-in client user
- * whose organization is known. Staff are redirected to the staff app.
+ * For client portal pages and actions:
+ * - Client users are strictly locked to their own organization (`user.clientId`).
+ * - Admins and Service Managers can open and preview the Client Portal for any
+ *   registered client organization (selected via cookie, defaulting to the first client).
  */
-export async function requirePortalUser(): Promise<SessionUser & { clientId: string }> {
+export async function requirePortalUser(): Promise<PortalSessionUser> {
   const user = await requireUser();
-  if (user.role !== "client" || !user.clientId) redirect("/");
-  return user as SessionUser & { clientId: string };
+
+  if (user.role === "client") {
+    if (!user.clientId) redirect("/");
+    return { ...user, clientId: user.clientId, isStaffPreview: false };
+  }
+
+  if (user.role === "admin" || user.role === "service_manager") {
+    const store = await cookies();
+    const preferredId = store.get(PORTAL_PREVIEW_CLIENT_COOKIE)?.value;
+
+    if (preferredId && isUuid(preferredId)) {
+      const [match] = await db
+        .select({ id: clients.id })
+        .from(clients)
+        .where(eq(clients.id, preferredId))
+        .limit(1);
+      if (match) {
+        return { ...user, clientId: match.id, isStaffPreview: true };
+      }
+    }
+
+    const [firstClient] = await db
+      .select({ id: clients.id })
+      .from(clients)
+      .orderBy(asc(clients.name))
+      .limit(1);
+
+    if (!firstClient) redirect("/clients/new");
+    return { ...user, clientId: firstClient.id, isStaffPreview: true };
+  }
+
+  redirect("/");
 }

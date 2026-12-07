@@ -8,6 +8,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -20,6 +21,8 @@ export function AddDeviceForm({
   devices: { id: string; label: string }[];
   defaultFee: string;
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     addContractDevice,
     initialState,
@@ -30,11 +33,11 @@ export function AddDeviceForm({
       <input type="hidden" name="contractId" value={contractId} />
       <div className="min-w-64 grow">
         <label htmlFor="deviceId" className={labelClass}>
-          Device
+          {isAr ? "الجهاز" : "Device"}
         </label>
         <select id="deviceId" name="deviceId" className={inputClass} required>
           <option value="" disabled>
-            Select a device of this client
+            {isAr ? "اختر جهازاً تابعاً لهذا العميل" : "Select a device of this client"}
           </option>
           {devices.map((d) => (
             <option key={d.id} value={d.id}>
@@ -45,7 +48,7 @@ export function AddDeviceForm({
       </div>
       <div className="w-40">
         <label htmlFor="periodicFee" className={labelClass}>
-          Fee per interval (USD)
+          {isAr ? "الرسوم لكل دورة (دولار)" : "Fee per interval (USD)"}
         </label>
         <input
           id="periodicFee"
@@ -59,7 +62,13 @@ export function AddDeviceForm({
         />
       </div>
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Adding…" : "Add device"}
+        {pending
+          ? isAr
+            ? "جارٍ الإضافة..."
+            : "Adding…"
+          : isAr
+            ? "إضافة جهاز"
+            : "Add device"}
       </button>
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
       {state.success && (

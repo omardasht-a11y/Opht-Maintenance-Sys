@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
   Wrench,
@@ -36,10 +36,12 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
+import { CommandPalette } from "@/components/ui/command-palette";
 import { DirectionToggle } from "@/components/ui/direction-toggle";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import SignOutButton from "@/components/sign-out-button";
 import { SyncIndicator } from "@/components/sync-indicator";
+import { useLocale } from "@/lib/i18n/client";
 
 export type NavIconName =
   | "dashboard"
@@ -140,12 +142,15 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { dir, t } = useLocale();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>(
     null,
   );
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(COLLAPSE_KEY);
@@ -154,8 +159,50 @@ export function AppShell({
 
   useEffect(() => {
     setMobileOpen(false);
-    setHoveredGroup(null);
+    setOpenGroup(null);
   }, [pathname]);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenGroup(null);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpenGroup(null);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  function cancelClose() {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }
+
+  function handleGroupEnter(label: string) {
+    cancelClose();
+    setOpenGroup(label);
+  }
+
+  function handleGroupLeave() {
+    cancelClose();
+    closeTimerRef.current = setTimeout(() => {
+      setOpenGroup(null);
+    }, 200);
+  }
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -174,6 +221,10 @@ export function AppShell({
   const sidebarClasses = isNavy
     ? "bg-[#0B2545] text-slate-200 border-e border-[#13315C]"
     : "bg-white text-slate-700 border-e border-slate-200";
+
+  // Explicit horizontal flyout positioning for both LTR and RTL
+  const flyoutPositionClass =
+    dir === "rtl" ? "right-full pr-2" : "left-full pl-2";
 
   function renderDesktopSidebar(isCompact: boolean) {
     return (
@@ -199,7 +250,7 @@ export function AppShell({
                     isNavy ? "text-white" : "text-slate-900"
                   }`}
                 >
-                  Opht Maintenance
+                  {t("brand.name")}
                 </div>
                 <div
                   className={`truncate text-[11px] font-medium ${
@@ -226,22 +277,28 @@ export function AppShell({
               } ${isCompact ? "px-0" : "px-3"}`}
             >
               <Plus className="h-4 w-4 shrink-0" />
-              {!isCompact && <span className="truncate">{quickAction.label}</span>}
+              {!isCompact && (
+                <span className="truncate">{quickAction.label}</span>
+              )}
             </Link>
           </div>
         )}
 
-        {/* Compact Category Navigation with Hover Sub-Category Flyouts */}
+        {/* Compact Category Navigation with Hover & Click Sub-Category Flyouts */}
         <nav
+          ref={navRef}
           aria-label="Sidebar navigation"
           className="flex-1 space-y-1 px-3 py-4"
         >
           {groups.map((group) => {
             const singleLink = group.links.length === 1 ? group.links[0] : null;
-            const groupIconName = group.icon ?? group.links[0]?.icon ?? "dashboard";
+            const groupIconName =
+              group.icon ?? group.links[0]?.icon ?? "dashboard";
             const GroupIcon = ICONS[groupIconName];
-            const groupActive = group.links.some((l) => isActive(pathname, l.href));
-            const isHovered = hoveredGroup === group.label;
+            const groupActive = group.links.some((l) =>
+              isActive(pathname, l.href),
+            );
+            const isOpen = openGroup === group.label;
 
             if (singleLink) {
               return (
@@ -255,10 +312,10 @@ export function AppShell({
                       groupActive
                         ? isNavy
                           ? "bg-[#13315C] text-white"
-                          : "bg-teal-50/90 text-[#0B2545]"
+                          : "bg-teal-50/90 text-[#0B2545] dark:bg-[#13315C] dark:text-white"
                         : isNavy
                           ? "text-slate-300 hover:bg-white/5 hover:text-white"
-                          : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                          : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
                     }`}
                   >
                     {groupActive && (
@@ -291,29 +348,28 @@ export function AppShell({
               <div
                 key={group.label}
                 className="relative"
-                onMouseEnter={() => setHoveredGroup(group.label)}
-                onMouseLeave={() => setHoveredGroup(null)}
+                onMouseEnter={() => handleGroupEnter(group.label)}
+                onMouseLeave={handleGroupLeave}
               >
                 <button
                   type="button"
                   aria-haspopup="true"
-                  aria-expanded={isHovered}
-                  onClick={() =>
-                    setHoveredGroup((prev) =>
-                      prev === group.label ? null : group.label,
-                    )
-                  }
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    cancelClose();
+                    setOpenGroup(group.label);
+                  }}
                   title={isCompact ? group.label : undefined}
                   className={`group relative flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                     isCompact ? "justify-center px-0" : "justify-between"
                   } ${
-                    groupActive || isHovered
+                    groupActive || isOpen
                       ? isNavy
                         ? "bg-[#13315C] text-white"
-                        : "bg-teal-50/90 text-[#0B2545]"
+                        : "bg-teal-50/90 text-[#0B2545] dark:bg-[#13315C] dark:text-white"
                       : isNavy
                         ? "text-slate-300 hover:bg-white/5 hover:text-white"
-                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
                   }`}
                 >
                   {groupActive && (
@@ -326,7 +382,7 @@ export function AppShell({
                   <span className="flex min-w-0 items-center gap-3">
                     <GroupIcon
                       className={`h-4 w-4 shrink-0 ${
-                        groupActive || isHovered
+                        groupActive || isOpen
                           ? isNavy
                             ? "text-[#2DD4BF]"
                             : "text-[#0F766E]"
@@ -342,26 +398,30 @@ export function AppShell({
                   {!isCompact && (
                     <ChevronRight
                       className={`h-3.5 w-3.5 shrink-0 transition-transform rtl:rotate-180 ${
-                        isHovered
+                        isOpen
                           ? isNavy
-                            ? "translate-x-0.5 text-teal-300"
-                            : "translate-x-0.5 text-[#0F766E]"
+                            ? "text-teal-300"
+                            : "text-[#0F766E]"
                           : "text-slate-400/80"
                       }`}
                     />
                   )}
                 </button>
 
-                {/* Hover Flyout Sub-Category Panel (with invisible ps-2 bridge) */}
-                {isHovered && (
-                  <div className="absolute start-full top-0 z-50 w-60 ps-2">
-                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg ring-1 ring-slate-900/5">
+                {/* Hover Flyout Sub-Category Panel */}
+                {isOpen && (
+                  <div
+                    onMouseEnter={() => handleGroupEnter(group.label)}
+                    onMouseLeave={handleGroupLeave}
+                    className={`absolute top-0 z-[60] w-60 ${flyoutPositionClass}`}
+                  >
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl ring-1 ring-slate-900/10">
                       <div className="border-b border-slate-100 px-3.5 py-2">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                           {group.label}
                         </p>
                       </div>
-                      <ul className="p-1.5 space-y-0.5">
+                      <ul className="space-y-0.5 p-1.5">
                         {group.links.map((link) => {
                           const SubIcon = ICONS[link.icon];
                           const active = isActive(pathname, link.href);
@@ -369,6 +429,7 @@ export function AppShell({
                             <li key={link.href}>
                               <Link
                                 href={link.href}
+                                onClick={() => setOpenGroup(null)}
                                 className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
                                   active
                                     ? "bg-teal-50 text-[#0B2545]"
@@ -410,14 +471,14 @@ export function AppShell({
                 ? "text-slate-300 hover:bg-white/5 hover:text-white"
                 : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             }`}
-            title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+            title={isCompact ? t("shell.expand") : t("shell.minimize")}
           >
             {isCompact ? (
               <PanelLeftOpen className="h-4 w-4 rtl:rotate-180" />
             ) : (
               <>
                 <PanelLeftClose className="h-4 w-4 rtl:rotate-180" />
-                <span>Minimize sidebar</span>
+                <span>{t("shell.minimize")}</span>
               </>
             )}
           </button>
@@ -444,7 +505,7 @@ export function AppShell({
                 isNavy ? "text-white" : "text-slate-900"
               }`}
             >
-              Opht Maintenance
+              {t("brand.name")}
             </div>
             <div
               className={`truncate text-[11px] font-medium ${
@@ -475,8 +536,11 @@ export function AppShell({
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {groups.map((group) => {
             const singleLink = group.links.length === 1 ? group.links[0] : null;
-            const GroupIcon = ICONS[group.icon ?? group.links[0]?.icon ?? "dashboard"];
-            const groupActive = group.links.some((l) => isActive(pathname, l.href));
+            const GroupIcon =
+              ICONS[group.icon ?? group.links[0]?.icon ?? "dashboard"];
+            const groupActive = group.links.some((l) =>
+              isActive(pathname, l.href),
+            );
             const open = expandedMobileGroup === group.label || groupActive;
 
             if (singleLink) {
@@ -587,7 +651,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation"
+              aria-label={t("shell.closeMenu")}
               className={`absolute end-3 top-3.5 flex h-9 w-9 items-center justify-center rounded-lg ${
                 isNavy
                   ? "text-slate-300 hover:bg-white/10 hover:text-white"
@@ -609,14 +673,14 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label={t("shell.openMenu")}
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-slate-900">
-                {activeLink?.label ?? "Opht Maintenance Pro"}
+                {activeLink?.label ?? t("brand.fullName")}
               </div>
               <div className="hidden truncate text-[11px] text-slate-500 sm:block">
                 {brandSubtitle}
@@ -625,6 +689,7 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            {homeHref === "/" && <CommandPalette />}
             {showSync && <SyncIndicator />}
             <ThemeToggle />
             <DirectionToggle />

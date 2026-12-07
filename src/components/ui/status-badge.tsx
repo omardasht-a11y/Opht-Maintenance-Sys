@@ -1,3 +1,5 @@
+import { TranslatedText } from "@/components/ui/translated-text";
+
 export type BadgeTone =
   | "neutral"
   | "info"
@@ -50,7 +52,7 @@ export function StatusBadge({
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${styles.wrap} ${className}`}
     >
       {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${styles.dot}`} />}
-      {label}
+      <TranslatedText text={label} />
     </span>
   );
 }

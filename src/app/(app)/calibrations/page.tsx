@@ -11,6 +11,7 @@ import {
   workOrders,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { todayIso } from "@/lib/pm";
@@ -29,7 +30,10 @@ export default async function CalibrationsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
   const { page: rawPage } = await searchParams;
   const page = parsePage(rawPage);
   const today = todayIso();
@@ -75,7 +79,7 @@ export default async function CalibrationsPage({
           can(user.role, "devices:write") ? (
             <Link href="/calibrations/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              Record calibration
+              {tr("Record calibration")}
             </Link>
           ) : undefined
         }
@@ -87,12 +91,12 @@ export default async function CalibrationsPage({
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Device</th>
-                  <th className="px-5 py-3 text-start">Reference standard</th>
-                  <th className="px-5 py-3 text-start">Result</th>
-                  <th className="px-5 py-3 text-start">Performed</th>
-                  <th className="px-5 py-3 text-start">Next due</th>
-                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-start">{tr("Device")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Reference standard")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Result")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Performed")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Next due")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Work order")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -175,7 +179,7 @@ export default async function CalibrationsPage({
                               href={`/calibrations/${row.id}/edit`}
                               className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
                             >
-                              Edit
+                              {tr("Edit")}
                             </Link>
                           )}
                         </div>
@@ -195,7 +199,7 @@ export default async function CalibrationsPage({
               can(user.role, "devices:write") ? (
                 <Link href="/calibrations/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Record calibration
+                  {tr("Record calibration")}
                 </Link>
               ) : undefined
             }

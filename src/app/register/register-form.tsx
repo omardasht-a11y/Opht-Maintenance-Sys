@@ -6,9 +6,17 @@ import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { registerPortalUser } from "./actions";
 import { AuthShell } from "@/components/auth-shell";
 import { AlertBanner } from "@/components/ui/card";
-import { buttonClass, inputClass, labelClass, type ActionState } from "@/lib/form-state";
+import {
+  buttonClass,
+  inputClass,
+  labelClass,
+  type ActionState,
+} from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 export function RegisterForm({ invite }: { invite: string }) {
+  const { locale, t } = useLocale();
+  const isAr = locale === "ar";
   const [showPassword, setShowPassword] = useState(false);
   const [state, action, pending] = useActionState(
     async (_prev: ActionState, formData: FormData) => {
@@ -20,20 +28,22 @@ export function RegisterForm({ invite }: { invite: string }) {
 
   return (
     <AuthShell
-      title="Create portal account"
+      title={t("auth.registerTitle")}
       subtitle={
         invite
-          ? "Your invitation link is attached. Complete your details to access your clinic's devices and tickets."
-          : "Submit maintenance tickets and follow service history for your clinic's ophthalmic equipment."
+          ? isAr
+            ? "رابط الدعوة مرفق؛ أكمل بياناتك للوصول إلى أجهزة عيادتك وتذاكر الصيانة."
+            : "Your invitation link is attached. Complete your details to access your clinic's devices and tickets."
+          : t("auth.registerSubtitle")
       }
       footer={
         <>
-          Already have an account?{" "}
+          {t("auth.haveAccount")}{" "}
           <Link
             href="/login"
             className="font-medium text-[#0F766E] underline underline-offset-4 hover:text-[#0B2545]"
           >
-            Sign in
+            {t("auth.backToSignIn")}
           </Link>
         </>
       }
@@ -41,14 +51,15 @@ export function RegisterForm({ invite }: { invite: string }) {
       <form action={action} className="space-y-4">
         {invite && (
           <AlertBanner tone="info">
-            Invitation detected — your account will be linked and activated upon
-            registration.
+            {isAr
+              ? "تم التعرف على الدعوة — سيتم ربط حسابك وتفعيله تلقائياً فور التسجيل."
+              : "Invitation detected — your account will be linked and activated upon registration."}
           </AlertBanner>
         )}
 
         <div>
           <label htmlFor="name" className={labelClass}>
-            Full name
+            {t("auth.fullName")}
           </label>
           <input
             id="name"
@@ -57,14 +68,14 @@ export function RegisterForm({ invite }: { invite: string }) {
             required
             maxLength={120}
             autoComplete="name"
-            placeholder="Dr. / Eng. Full Name"
+            placeholder={isAr ? "د. / م. الاسم الكامل" : "Dr. / Eng. Full Name"}
             className={inputClass}
           />
         </div>
 
         <div>
           <label htmlFor="email" className={labelClass}>
-            Work email
+            {t("auth.email")}
           </label>
           <input
             id="email"
@@ -79,7 +90,7 @@ export function RegisterForm({ invite }: { invite: string }) {
 
         <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {t("auth.password")}
           </label>
           <div className="relative mt-1.5">
             <input
@@ -90,7 +101,7 @@ export function RegisterForm({ invite }: { invite: string }) {
               minLength={8}
               maxLength={100}
               autoComplete="new-password"
-              placeholder="Minimum 8 characters"
+              placeholder={isAr ? "8 أحرف على الأقل" : "Minimum 8 characters"}
               className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pe-11 ps-3.5 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 transition focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
             />
             <button
@@ -107,7 +118,7 @@ export function RegisterForm({ invite }: { invite: string }) {
             </button>
           </div>
           <p className="mt-1.5 text-xs text-slate-500">
-            Use at least 8 characters.
+            {isAr ? "استخدم 8 أحرف على الأقل." : "Use at least 8 characters."}
           </p>
         </div>
 
@@ -116,7 +127,7 @@ export function RegisterForm({ invite }: { invite: string }) {
           <AlertBanner tone="success">
             {state.success}{" "}
             <Link href="/login" className="font-semibold underline">
-              Sign in now
+              {t("auth.signIn")}
             </Link>
           </AlertBanner>
         )}
@@ -126,7 +137,9 @@ export function RegisterForm({ invite }: { invite: string }) {
           disabled={pending}
           className={`${buttonClass} min-h-[44px] w-full`}
         >
-          <span>{pending ? "Creating account…" : "Create account"}</span>
+          <span>
+            {pending ? t("auth.creatingAccount") : t("auth.createAccount")}
+          </span>
           {!pending && <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
         </button>
       </form>

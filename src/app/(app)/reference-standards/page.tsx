@@ -4,6 +4,7 @@ import { Award, Plus } from "lucide-react";
 import { db } from "@/db";
 import { referenceStandards } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { todayIso } from "@/lib/pm";
@@ -12,7 +13,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function ReferenceStandardsPage() {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
   const today = todayIso();
 
   const rows = await db
@@ -29,7 +33,7 @@ export default async function ReferenceStandardsPage() {
           can(user.role, "devices:write") ? (
             <Link href="/reference-standards/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              Add standard
+              {tr("Add standard")}
             </Link>
           ) : undefined
         }
@@ -41,11 +45,11 @@ export default async function ReferenceStandardsPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Instrument</th>
-                  <th className="px-5 py-3 text-start">Serial</th>
-                  <th className="px-5 py-3 text-start">Certificate</th>
-                  <th className="px-5 py-3 text-start">Expiry</th>
-                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">{tr("Instrument")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Serial")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Certificate")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Expiry")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -91,7 +95,7 @@ export default async function ReferenceStandardsPage() {
                             href={`/reference-standards/${row.id}/edit`}
                             className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                           >
-                            Edit
+                            {tr("Edit")}
                           </Link>
                         )}
                       </td>
@@ -110,7 +114,7 @@ export default async function ReferenceStandardsPage() {
               can(user.role, "devices:write") ? (
                 <Link href="/reference-standards/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add standard
+                  {tr("Add standard")}
                 </Link>
               ) : undefined
             }

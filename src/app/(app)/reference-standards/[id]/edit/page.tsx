@@ -1,7 +1,11 @@
+import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { referenceStandards } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
+import { getI18n } from "@/lib/i18n/server";
+import { FormPageShell } from "@/components/ui/form-page-shell";
 import { ReferenceStandardForm } from "../../standard-form";
 
 export default async function EditReferenceStandardPage({
@@ -11,34 +15,35 @@ export default async function EditReferenceStandardPage({
 }) {
   await requirePermission("devices:write");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
-  const [standard] = await db
-    .select()
-    .from(referenceStandards)
-    .where(eq(referenceStandards.id, id))
-    .limit(1);
+  const [[standard], { t }] = await Promise.all([
+    db
+      .select()
+      .from(referenceStandards)
+      .where(eq(referenceStandards.id, id))
+      .limit(1),
+    getI18n(),
+  ]);
 
-  if (!standard) {
-    return <p className="text-sm text-gray-600">Reference standard not found.</p>;
-  }
+  if (!standard) notFound();
 
   return (
-    <div>
-      <h1 className="text-lg font-semibold text-gray-900">
-        Edit reference standard: {standard.name}
-      </h1>
-      <div className="mt-4">
-        <ReferenceStandardForm
-          standard={{
-            id: standard.id,
-            name: standard.name,
-            serialNumber: standard.serialNumber,
-            certificateNumber: standard.certificateNumber,
-            certificateExpiry: standard.certificateExpiry,
-            notes: standard.notes,
-          }}
-        />
-      </div>
-    </div>
+    <FormPageShell
+      backHref="/reference-standards"
+      backLabel={t("nav.referenceStandards")}
+      title={`${t("page.referenceStandards.edit")}: ${standard.name}`}
+    >
+      <ReferenceStandardForm
+        standard={{
+          id: standard.id,
+          name: standard.name,
+          serialNumber: standard.serialNumber,
+          certificateNumber: standard.certificateNumber,
+          certificateExpiry: standard.certificateExpiry,
+          notes: standard.notes,
+        }}
+      />
+    </FormPageShell>
   );
 }

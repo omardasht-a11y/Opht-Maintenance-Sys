@@ -4,12 +4,13 @@ import { Receipt } from "lucide-react";
 import { db } from "@/db";
 import { invoices } from "@/db/schema";
 import { requirePortalUser } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 export default async function PortalInvoicesPage() {
-  const user = await requirePortalUser();
+  const [user, { tr }] = await Promise.all([requirePortalUser(), getI18n()]);
 
   const rows = await db
     .select({
@@ -37,11 +38,11 @@ export default async function PortalInvoicesPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Number</th>
-                  <th className="px-5 py-3 text-start">Issued</th>
-                  <th className="px-5 py-3 text-start">Due</th>
-                  <th className="px-5 py-3 text-start">Total</th>
-                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">{tr("Number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Issued")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Due")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Total")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

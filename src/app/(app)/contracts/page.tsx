@@ -4,6 +4,7 @@ import { FileSignature, Plus } from "lucide-react";
 import { db } from "@/db";
 import { clients, contracts } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -11,7 +12,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
 
 export default async function ContractsPage() {
-  const user = await requirePermission("billing:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("billing:read"),
+    getI18n(),
+  ]);
 
   const rows = await db
     .select({
@@ -38,7 +42,7 @@ export default async function ContractsPage() {
           can(user.role, "billing:write") ? (
             <Link href="/contracts/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              New contract
+              {tr("New contract")}
             </Link>
           ) : undefined
         }
@@ -50,13 +54,13 @@ export default async function ContractsPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Number</th>
-                  <th className="px-5 py-3 text-start">Title</th>
-                  <th className="px-5 py-3 text-start">Client</th>
-                  <th className="px-5 py-3 text-start">Period</th>
-                  <th className="px-5 py-3 text-start">Interval</th>
-                  <th className="px-5 py-3 text-start">Fee / device</th>
-                  <th className="px-5 py-3 text-start">Status</th>
+                  <th className="px-5 py-3 text-start">{tr("Number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Title")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Client")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Period")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Interval")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Fee / device")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -105,7 +109,7 @@ export default async function ContractsPage() {
               can(user.role, "billing:write") ? (
                 <Link href="/contracts/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  New contract
+                  {tr("New contract")}
                 </Link>
               ) : undefined
             }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createPmPlan, updatePmPlan } from "./actions";
 import {
   inputClass,
@@ -8,10 +8,15 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import {
+  DeviceModelPreview,
+  type DeviceModelOption,
+} from "@/components/ui/device-model-preview";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
-export type PlanFormModel = { id: string; label: string };
+export type PlanFormModel = DeviceModelOption & { label: string };
 export type PlanFormTemplate = { id: string; label: string; active: boolean };
 
 export function PmPlanForm({
@@ -29,6 +34,12 @@ export function PmPlanForm({
   models: PlanFormModel[];
   templates: PlanFormTemplate[];
 }) {
+  const { locale, tr } = useLocale();
+  const isAr = locale === "ar";
+  const [selectedModelId, setSelectedModelId] = useState(
+    plan?.deviceModelId ?? "",
+  );
+  const selectedModel = models.find((m) => m.id === selectedModelId);
   const [state, formAction, pending] = useActionState(
     plan ? updatePmPlan : createPmPlan,
     initialState,
@@ -40,24 +51,26 @@ export function PmPlanForm({
 
       <div>
         <label htmlFor="deviceModelId" className={labelClass}>
-          Device model
+          {isAr ? "طراز الجهاز" : "Device model"}
         </label>
         {plan ? (
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             {models.find((m) => m.id === plan.deviceModelId)?.label ??
               plan.deviceModelId}{" "}
-            <span className="text-xs text-gray-400">
-              (fixed after creation)
+            <span className="text-xs text-slate-400">
+              {isAr ? "(ثابت بعد الإنشاء)" : "(fixed after creation)"}
             </span>
           </p>
         ) : (
           <select
             id="deviceModelId"
             name="deviceModelId"
+            value={selectedModelId}
+            onChange={(e) => setSelectedModelId(e.target.value)}
             className={inputClass}
             required
           >
-            <option value="">Choose a model…</option>
+            <option value="">{tr("Choose a model…")}</option>
             {models.map((model) => (
               <option key={model.id} value={model.id}>
                 {model.label}
@@ -65,11 +78,12 @@ export function PmPlanForm({
             ))}
           </select>
         )}
+        <DeviceModelPreview model={selectedModel} />
       </div>
 
       <div>
         <label htmlFor="templateId" className={labelClass}>
-          PM template
+          {isAr ? "قالب الصيانة الوقائية" : "PM template"}
         </label>
         <select
           id="templateId"
@@ -78,11 +92,11 @@ export function PmPlanForm({
           className={inputClass}
           required
         >
-          <option value="">Choose a template…</option>
+          <option value="">{isAr ? "اختر قالباً..." : "Choose a template…"}</option>
           {templates.map((template) => (
             <option key={template.id} value={template.id}>
               {template.label}
-              {template.active ? "" : " (retired)"}
+              {template.active ? "" : isAr ? " (متقاعد)" : " (retired)"}
             </option>
           ))}
         </select>
@@ -90,7 +104,7 @@ export function PmPlanForm({
 
       <div>
         <label htmlFor="intervalDays" className={labelClass}>
-          Interval (days)
+          {isAr ? "الفترة الدورية (بالأيام)" : "Interval (days)"}
         </label>
         <input
           id="intervalDays"
@@ -105,29 +119,39 @@ export function PmPlanForm({
       </div>
 
       {plan && (
-        <label className="flex items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <input
             type="checkbox"
             name="active"
             defaultChecked={plan.active}
           />
-          Plan active
+          {isAr ? "الخطة نشطة" : "Plan active"}
         </label>
       )}
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : plan ? "Save plan" : "Create plan"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : plan
+            ? isAr
+              ? "حفظ الخطة"
+              : "Save plan"
+            : isAr
+              ? "إنشاء الخطة"
+              : "Create plan"}
       </button>
       {!plan && (
-        <p className="text-xs text-gray-500">
-          Creating a plan schedules every in-service device of the model, first
-          due one interval from today. When a PM is completed, the next
-          occurrence is scheduled from the completion date.
+        <p className="text-xs text-slate-500">
+          {isAr
+            ? "إنشاء الخطة يجدول تلقائياً جميع الأجهزة قيد الخدمة من هذا الطراز، بأول استحقاق بعد دورة واحدة من اليوم. وعند إكمال كل صيانة وقائية يتم جدولة الموعد التالي من تاريخ الإنجاز."
+            : "Creating a plan schedules every in-service device of the model, first due one interval from today. When a PM is completed, the next occurrence is scheduled from the completion date."}
         </p>
       )}
     </form>

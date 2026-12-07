@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { stockLocations } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
+import { getI18n } from "@/lib/i18n/server";
+import { FormPageShell } from "@/components/ui/form-page-shell";
 import { StockLocationForm } from "../../location-form";
 
 export default async function EditStockLocationPage({
@@ -12,31 +15,34 @@ export default async function EditStockLocationPage({
 }) {
   await requirePermission("devices:write");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
-  const [location] = await db
-    .select()
-    .from(stockLocations)
-    .where(eq(stockLocations.id, id))
-    .limit(1);
+  const [[location], { locale, t }] = await Promise.all([
+    db.select().from(stockLocations).where(eq(stockLocations.id, id)).limit(1),
+    getI18n(),
+  ]);
   if (!location) notFound();
+  const isAr = locale === "ar";
 
   return (
-    <div>
-      <h1 className="text-lg font-semibold text-gray-900">Edit stock location</h1>
-      <p className="mt-1 text-sm text-gray-600">
-        Changes are audit-logged. Locations are never deleted; deactivate one
-        instead.
-      </p>
-      <div className="mt-4">
-        <StockLocationForm
-          location={{
-            id: location.id,
-            name: location.name,
-            type: location.type,
-            active: location.active,
-          }}
-        />
-      </div>
-    </div>
+    <FormPageShell
+      backHref="/stock/locations"
+      backLabel={t("nav.locations")}
+      title={`${t("page.locations.edit")}: ${location.name}`}
+      subtitle={
+        isAr
+          ? "لا يتم حذف مواقع التخزين حفاظاً على سجل التدقيق؛ يمكنك تعطيل الموقع بدلاً من ذلك."
+          : "Changes are audit-logged. Locations are never deleted; deactivate one instead."
+      }
+    >
+      <StockLocationForm
+        location={{
+          id: location.id,
+          name: location.name,
+          type: location.type,
+          active: location.active,
+        }}
+      />
+    </FormPageShell>
   );
 }

@@ -11,6 +11,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -26,6 +27,8 @@ export function ReferenceStandardForm({
     notes: string | null;
   };
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     standard ? updateReferenceStandard : createReferenceStandard,
     initialState,
@@ -36,7 +39,7 @@ export function ReferenceStandardForm({
       {standard && <input type="hidden" name="id" value={standard.id} />}
       <div>
         <label htmlFor="name" className={labelClass}>
-          Instrument name
+          {isAr ? "اسم جهاز القياس المرجعي" : "Instrument name"}
         </label>
         <input
           id="name"
@@ -47,10 +50,10 @@ export function ReferenceStandardForm({
           required
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="serialNumber" className={labelClass}>
-            Serial number (optional)
+            {isAr ? "الرقم التسلسلي (اختياري)" : "Serial number (optional)"}
           </label>
           <input
             id="serialNumber"
@@ -62,7 +65,7 @@ export function ReferenceStandardForm({
         </div>
         <div>
           <label htmlFor="certificateNumber" className={labelClass}>
-            Certificate number
+            {isAr ? "رقم الشهادة" : "Certificate number"}
           </label>
           <input
             id="certificateNumber"
@@ -76,7 +79,7 @@ export function ReferenceStandardForm({
       </div>
       <div>
         <label htmlFor="certificateExpiry" className={labelClass}>
-          Certificate expiry
+          {isAr ? "تاريخ انتهاء الشهادة" : "Certificate expiry"}
         </label>
         <input
           id="certificateExpiry"
@@ -89,7 +92,7 @@ export function ReferenceStandardForm({
       </div>
       <div>
         <label htmlFor="notes" className={labelClass}>
-          Notes (optional)
+          {isAr ? "ملاحظات (اختياري)" : "Notes (optional)"}
         </label>
         <textarea
           id="notes"
@@ -101,13 +104,23 @@ export function ReferenceStandardForm({
         />
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : standard ? "Save standard" : "Add standard"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : standard
+            ? isAr
+              ? "حفظ المعيار"
+              : "Save standard"
+            : isAr
+              ? "إضافة المعيار"
+              : "Add standard"}
       </button>
     </form>
   );

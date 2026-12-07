@@ -4,6 +4,7 @@ import { Cpu, Plus } from "lucide-react";
 import { db } from "@/db";
 import { deviceModels } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { DEVICE_CATEGORY_LABELS } from "@/lib/labels";
@@ -12,7 +13,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function DeviceModelsPage() {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
 
   const rows = await db
     .select()
@@ -28,7 +32,7 @@ export default async function DeviceModelsPage() {
           can(user.role, "devices:write") ? (
             <Link href="/device-models/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              Add model
+              {tr("Add model")}
             </Link>
           ) : undefined
         }
@@ -40,9 +44,9 @@ export default async function DeviceModelsPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Manufacturer</th>
-                  <th className="px-5 py-3 text-start">Model</th>
-                  <th className="px-5 py-3 text-start">Category</th>
+                  <th className="px-5 py-3 text-start">{tr("Manufacturer")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Model")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Category")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -65,7 +69,7 @@ export default async function DeviceModelsPage() {
                         href={`/device-models/${row.id}/edit`}
                         className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                       >
-                        Edit
+                        {tr("Edit")}
                       </Link>
                     </td>
                   </tr>
@@ -82,7 +86,7 @@ export default async function DeviceModelsPage() {
               can(user.role, "devices:write") ? (
                 <Link href="/device-models/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add model
+                  {tr("Add model")}
                 </Link>
               ) : undefined
             }

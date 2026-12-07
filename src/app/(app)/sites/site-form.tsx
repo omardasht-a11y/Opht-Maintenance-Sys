@@ -11,6 +11,7 @@ import {
   type ActionState,
 } from "@/lib/form-state";
 import type { Site } from "@/db/schema";
+import { useLocale } from "@/lib/i18n/client";
 
 type ClientOption = { id: string; name: string };
 const initialState: ActionState = {};
@@ -24,6 +25,7 @@ export function SiteForm({
   clientOptions: ClientOption[];
   lockedClientId?: string;
 }) {
+  const { tr } = useLocale();
   const [state, formAction, pending] = useActionState(
     site ? updateSite : createSite,
     initialState,
@@ -35,7 +37,7 @@ export function SiteForm({
 
       <div>
         <label htmlFor="clientId" className={labelClass}>
-          Client *
+          {tr("Client *")}
         </label>
         {lockedClientId ? (
           <input type="hidden" name="clientId" value={lockedClientId} />
@@ -48,7 +50,7 @@ export function SiteForm({
             className={inputClass}
           >
             <option value="" disabled>
-              Select a client…
+              {tr("Select a client…")}
             </option>
             {clientOptions.map((c) => (
               <option key={c.id} value={c.id}>
@@ -60,7 +62,7 @@ export function SiteForm({
       </div>
       <div>
         <label htmlFor="name" className={labelClass}>
-          Site name *
+          {tr("Site name *")}
         </label>
         <input
           id="name"
@@ -73,7 +75,7 @@ export function SiteForm({
       </div>
       <div>
         <label htmlFor="address" className={labelClass}>
-          Address
+          {tr("Address")}
         </label>
         <textarea
           id="address"
@@ -87,7 +89,7 @@ export function SiteForm({
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label htmlFor="city" className={labelClass}>
-            City
+            {tr("City")}
           </label>
           <input
             id="city"
@@ -99,7 +101,7 @@ export function SiteForm({
         </div>
         <div>
           <label htmlFor="country" className={labelClass}>
-            Country
+            {tr("Country")}
           </label>
           <input
             id="country"
@@ -112,7 +114,7 @@ export function SiteForm({
       </div>
       <div>
         <label htmlFor="phone" className={labelClass}>
-          Phone
+          {tr("Phone")}
         </label>
         <input
           id="phone"
@@ -130,10 +132,10 @@ export function SiteForm({
 
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className={buttonClass}>
-          {pending ? "Saving…" : site ? "Save changes" : "Create site"}
+          {pending ? tr("Saving…") : site ? tr("Save changes") : tr("Create site")}
         </button>
         <Link href="/sites" className={buttonSecondaryClass}>
-          Back to list
+          {tr("Back to list")}
         </Link>
       </div>
     </form>

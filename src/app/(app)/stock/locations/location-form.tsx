@@ -8,6 +8,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -21,6 +22,8 @@ export function StockLocationForm({
     active: boolean;
   };
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     location ? updateStockLocation : createStockLocation,
     initialState,
@@ -31,7 +34,7 @@ export function StockLocationForm({
       {location && <input type="hidden" name="id" value={location.id} />}
       <div>
         <label htmlFor="name" className={labelClass}>
-          Name
+          {isAr ? "اسم الموقع" : "Name"}
         </label>
         <input
           id="name"
@@ -40,12 +43,18 @@ export function StockLocationForm({
           defaultValue={location?.name ?? ""}
           className={inputClass}
           required
-          placeholder={location ? undefined : "e.g. Main warehouse, Van 1"}
+          placeholder={
+            location
+              ? undefined
+              : isAr
+                ? "مثال: المستودع الرئيسي، سيارة الصيانة 1"
+                : "e.g. Main warehouse, Van 1"
+          }
         />
       </div>
       <div>
         <label htmlFor="type" className={labelClass}>
-          Type
+          {isAr ? "النوع" : "Type"}
         </label>
         <select
           id="type"
@@ -53,8 +62,8 @@ export function StockLocationForm({
           defaultValue={location?.type ?? "warehouse"}
           className={inputClass}
         >
-          <option value="warehouse">Warehouse</option>
-          <option value="van">Service van</option>
+          <option value="warehouse">{isAr ? "مستودع" : "Warehouse"}</option>
+          <option value="van">{isAr ? "سيارة صيانة" : "Service van"}</option>
         </select>
       </div>
       <div className="flex items-center gap-2">
@@ -63,20 +72,32 @@ export function StockLocationForm({
           name="active"
           type="checkbox"
           defaultChecked={location?.active ?? true}
-          className="h-4 w-4 rounded border-gray-300"
+          className="h-4 w-4 rounded border-slate-300"
         />
-        <label htmlFor="active" className="text-sm text-gray-700">
-          Active (inactive locations are hidden from new movements)
+        <label htmlFor="active" className="text-sm text-slate-700 dark:text-slate-300">
+          {isAr
+            ? "نشط (المواقع غير النشطة لا تظهر في الحركات الجديدة)"
+            : "Active (inactive locations are hidden from new movements)"}
         </label>
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : location ? "Save location" : "Add location"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : location
+            ? isAr
+              ? "حفظ الموقع"
+              : "Save location"
+            : isAr
+              ? "إضافة الموقع"
+              : "Add location"}
       </button>
     </form>
   );

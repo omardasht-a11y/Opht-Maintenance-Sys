@@ -8,9 +8,12 @@ import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { AlertBanner } from "@/components/ui/card";
 import { buttonClass, inputClass, labelClass } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { locale, t } = useLocale();
+  const isAr = locale === "ar";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -28,7 +31,11 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (result?.error) {
-      setError("Invalid email or password, or account awaiting approval.");
+      setError(
+        isAr
+          ? "البريد الإلكتروني أو كلمة المرور غير صحيحة، أو الحساب بانتظار الموافقة."
+          : "Invalid email or password, or account awaiting approval.",
+      );
       return;
     }
     router.push("/");
@@ -37,16 +44,16 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Sign in"
-      subtitle="Access your engineering workspace or client service portal."
+      title={t("auth.signIn")}
+      subtitle={t("auth.signInSubtitle")}
       footer={
         <>
-          Clinic or hospital without an account?{" "}
+          {t("auth.noAccount")}{" "}
           <Link
             href="/register"
             className="font-medium text-[#0F766E] underline underline-offset-4 hover:text-[#0B2545]"
           >
-            Register for the client portal
+            {t("auth.registerPortal")}
           </Link>
         </>
       }
@@ -54,7 +61,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
           <label htmlFor="email" className={labelClass}>
-            Work email
+            {t("auth.email")}
           </label>
           <input
             id="email"
@@ -70,7 +77,7 @@ export default function LoginPage() {
 
         <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {t("auth.password")}
           </label>
           <div className="relative mt-1.5">
             <input
@@ -78,7 +85,7 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               required
               autoComplete="current-password"
-              placeholder="Enter your password"
+              placeholder={isAr ? "أدخل كلمة المرور" : "Enter your password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pe-11 ps-3.5 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 transition focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20"
@@ -105,7 +112,7 @@ export default function LoginPage() {
           disabled={loading}
           className={`${buttonClass} min-h-[44px] w-full`}
         >
-          <span>{loading ? "Signing in…" : "Sign in"}</span>
+          <span>{loading ? t("auth.signingIn") : t("auth.signIn")}</span>
           {!loading && <ArrowRight className="h-4 w-4 rtl:rotate-180" />}
         </button>
       </form>

@@ -1,8 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
+import {
+  ArrowLeft,
+  FileText,
+  Microscope,
+  Wrench,
+  Gauge,
+  Package,
+  Clock,
+  CheckCircle2,
+  Paperclip,
+  PenTool,
+  ShieldCheck,
+} from "lucide-react";
 import { db } from "@/db";
 import {
+  attachments,
   clients,
   deviceModels,
   devices,
@@ -23,7 +37,16 @@ import {
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
 import { isUuid } from "@/lib/db-errors";
-import { nextStatuses, WORK_ORDER_PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS } from "@/lib/work-orders";
+import { getI18n } from "@/lib/i18n/server";
+import {
+  nextStatuses,
+  WORK_ORDER_PRIORITY_LABELS,
+  WORK_ORDER_STATUS_LABELS,
+} from "@/lib/work-orders";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, CardHeader } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
+import { MediaGallery } from "@/components/ui/media-gallery";
 import {
   AssignForm,
   StatusForm,
@@ -33,6 +56,11 @@ import {
   ResolutionForm,
 } from "./detail-forms";
 import { PmChecklistForm, PmChecklistReadonly } from "./checklist-form";
+import {
+  ComplianceEstForm,
+  CustomerSignaturePad,
+  WorkOrderMediaUploader,
+} from "./phase2-panels";
 
 function formatUsd(value: string | null): string {
   if (!value) return "—";
@@ -44,9 +72,13 @@ export default async function WorkOrderDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePermission("devices:read");
+  const user = await requirePermission("devices:read");
   const { id } = await params;
   if (!isUuid(id)) notFound();
+
+  const { locale, t } = await getI18n();
+  const isAr = locale === "ar";
+  const canManage = user.role === "admin" || user.role === "service_manager";
 
   const [wo] = await db
     .select({
@@ -70,43 +102,75 @@ export default async function WorkOrderDetailPage({
 
   if (!wo) notFound();
 
-  const events = await db
-    .select({
-      event: workOrderEvents,
-      actorName: users.name,
-    })
-    .from(workOrderEvents)
-    .leftJoin(users, eq(workOrderEvents.actorUserId, users.id))
-    .where(eq(workOrderEvents.workOrderId, id))
-    .orderBy(desc(workOrderEvents.createdAt));
-
-  const parts = await db
-    .select()
-    .from(workOrderParts)
-    .where(eq(workOrderParts.workOrderId, id))
-    .orderBy(asc(workOrderParts.createdAt));
-
-  const technicians = await db
-    .select({ id: users.id, name: users.name })
-    .from(users)
-    .where(eq(users.role, "technician"));
-
-  const [catalogParts, activeLocations] = await Promise.all([
-    db
-      .select({
-        id: partsCatalog.id,
-        name: partsCatalog.name,
-        partNumber: partsCatalog.partNumber,
-        unitCostUsd: partsCatalog.unitCostUsd,
-      })
-      .from(partsCatalog)
-      .orderBy(asc(partsCatalog.name)),
-    db
-      .select({ id: stockLocations.id, name: stockLocations.name })
-      .from(stockLocations)
-      .where(eq(stockLocations.active, true))
-      .orderBy(asc(stockLocations.name)),
-  ]);
+  const [
+    events,
+    parts,
+    technicians,
+    catalogParts,
+    activeLocations,
+    woCalibrations,
+    woAttachments,
+  ] = await Promise.all([
+      db
+        .select({
+          event: workOrderEvents,
+          actorName: users.name,
+        })
+        .from(workOrderEvents)
+        .leftJoin(users, eq(workOrderEvents.actorUserId, users.id))
+        .where(eq(workOrderEvents.workOrderId, id))
+        .orderBy(desc(workOrderEvents.createdAt)),
+      db
+        .select()
+        .from(workOrderParts)
+        .where(eq(workOrderParts.workOrderId, id))
+        .orderBy(asc(workOrderParts.createdAt)),
+      db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(eq(users.role, "technician")),
+      db
+        .select({
+          id: partsCatalog.id,
+          name: partsCatalog.name,
+          partNumber: partsCatalog.partNumber,
+          unitCostUsd: partsCatalog.unitCostUsd,
+        })
+        .from(partsCatalog)
+        .orderBy(asc(partsCatalog.name)),
+      db
+        .select({ id: stockLocations.id, name: stockLocations.name })
+        .from(stockLocations)
+        .where(eq(stockLocations.active, true))
+        .orderBy(asc(stockLocations.name)),
+      db
+        .select({
+          id: calibrationRecords.id,
+          result: calibrationRecords.result,
+          performedAt: calibrationRecords.performedAt,
+          standardName: referenceStandards.name,
+          standardCertificateNumber: calibrationRecords.standardCertificateNumber,
+        })
+        .from(calibrationRecords)
+        .innerJoin(
+          referenceStandards,
+          eq(calibrationRecords.referenceStandardId, referenceStandards.id),
+        )
+        .where(eq(calibrationRecords.workOrderId, id))
+        .orderBy(desc(calibrationRecords.performedAt)),
+      db
+        .select({
+          id: attachments.id,
+          fileName: attachments.fileName,
+          contentType: attachments.contentType,
+          sizeBytes: attachments.sizeBytes,
+        })
+        .from(attachments)
+        .where(
+          and(eq(attachments.kind, "work_order"), eq(attachments.entityId, id)),
+        )
+        .orderBy(asc(attachments.createdAt)),
+    ]);
 
   const partsTotal = parts.reduce(
     (sum, p) => sum + Number(p.unitCostUsd) * p.quantity,
@@ -117,34 +181,15 @@ export default async function WorkOrderDetailPage({
     0,
   );
 
-  const canManage = await (async () => {
-    const user = await requirePermission("devices:read");
-    return user.role === "admin" || user.role === "service_manager";
-  })();
-
-  const woCalibrations = await db
-    .select({
-      id: calibrationRecords.id,
-      result: calibrationRecords.result,
-      performedAt: calibrationRecords.performedAt,
-      standardName: referenceStandards.name,
-      standardCertificateNumber: calibrationRecords.standardCertificateNumber,
-    })
-    .from(calibrationRecords)
-    .innerJoin(
-      referenceStandards,
-      eq(calibrationRecords.referenceStandardId, referenceStandards.id),
-    )
-    .where(eq(calibrationRecords.workOrderId, id))
-    .orderBy(desc(calibrationRecords.performedAt));
-
-  // Preventive work orders carry their PM checklist: template items plus any
-  // recorded results, editable until the work order closes.
   let pm: {
     templateName: string;
     templateVersion: number;
     items: { itemText: string; required: boolean }[];
-    results: { itemText: string; result: "pass" | "fail" | "na"; note: string | null }[];
+    results: {
+      itemText: string;
+      result: "pass" | "fail" | "na";
+      note: string | null;
+    }[];
     editable: boolean;
   } | null = null;
   if (wo.wo.type === "preventive") {
@@ -188,90 +233,160 @@ export default async function WorkOrderDetailPage({
     }
   }
 
-  const eventLabel = (e: typeof events[number]) => {
+  const eventLabel = (e: (typeof events)[number]) => {
     switch (e.event.eventType) {
       case "status_change":
-        return `Status: ${e.event.fromStatus ? WORK_ORDER_STATUS_LABELS[e.event.fromStatus] : "?"} → ${e.event.toStatus ? WORK_ORDER_STATUS_LABELS[e.event.toStatus] : "?"}`;
+        return `${t("common.status")}: ${e.event.fromStatus ? WORK_ORDER_STATUS_LABELS[e.event.fromStatus] : "?"} → ${e.event.toStatus ? WORK_ORDER_STATUS_LABELS[e.event.toStatus] : "?"}`;
       case "note":
         return e.event.note ?? "";
       case "time_entry":
-        return `Time: ${e.event.minutes} min${e.event.note ? ` — ${e.event.note}` : ""}`;
+        return `${isAr ? "وقت العمل" : "Time"}: ${e.event.minutes} min${e.event.note ? ` — ${e.event.note}` : ""}`;
       case "part_added":
-        return `Part: ${e.event.note ?? ""}`;
+        return `${isAr ? "قطعة غيار" : "Part"}: ${e.event.note ?? ""}`;
       case "assignment":
-        return e.event.note ?? "Assignment";
+        return e.event.note ?? (isAr ? "تعيين مهندس" : "Assignment");
       case "checklist":
-        return e.event.note ?? "Checklist recorded";
+        return e.event.note ?? (isAr ? "تم تسجيل قائمة الفحص" : "Checklist recorded");
     }
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold text-gray-900">
-          {wo.wo.number}
-          <span className="ml-3 rounded bg-gray-100 px-2 py-0.5 text-sm font-normal text-gray-700">
-            {WORK_ORDER_STATUS_LABELS[wo.wo.status]}
-          </span>
-          <span
-            className={
-              wo.wo.type === "preventive"
-                ? "ml-2 rounded bg-indigo-50 px-2 py-0.5 text-sm font-normal text-indigo-700"
-                : "ml-2 rounded bg-gray-100 px-2 py-0.5 text-sm font-normal text-gray-700"
-            }
-          >
-            {wo.wo.type === "preventive" ? "Preventive" : "Corrective"}
-          </span>
-          <span className="ml-2 text-sm font-normal text-gray-500">
-            Priority: {WORK_ORDER_PRIORITY_LABELS[wo.wo.priority]}
-          </span>
-        </h1>
+    <div className="space-y-6">
+      <div>
         <Link
-          href={`/work-orders/${id}/report`}
-          target="_blank"
-          className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          href="/work-orders"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-[#0B2545]"
         >
-          Service report (PDF)
+          <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          {t("nav.workOrders")}
         </Link>
+        <div className="mt-2">
+          <PageHeader
+            title={wo.wo.number}
+            subtitle={`${wo.manufacturer} ${wo.model} · ${wo.clientName} — ${wo.siteName}`}
+            badge={
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  label={t(
+                    `status.${wo.wo.status}`,
+                    WORK_ORDER_STATUS_LABELS[wo.wo.status],
+                  )}
+                  tone={statusTone(wo.wo.status)}
+                />
+                <StatusBadge
+                  label={t(
+                    `status.${wo.wo.type}`,
+                    wo.wo.type === "preventive" ? "Preventive" : "Corrective",
+                  )}
+                  tone={wo.wo.type === "preventive" ? "teal" : "neutral"}
+                  dot={false}
+                />
+                <StatusBadge
+                  label={t(
+                    `status.${wo.wo.priority}`,
+                    WORK_ORDER_PRIORITY_LABELS[wo.wo.priority],
+                  )}
+                  tone={statusTone(wo.wo.priority)}
+                  dot={false}
+                />
+              </div>
+            }
+            actions={
+              <Link
+                href={`/work-orders/${id}/report`}
+                target="_blank"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                <FileText className="h-4 w-4 text-[#0F766E]" />
+                {isAr ? "تقرير الصيانة (PDF)" : "Service report (PDF)"}
+              </Link>
+            }
+          />
+        </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        {/* Left: facts */}
-        <div className="space-y-4 lg:col-span-1">
-          <section className="rounded-lg border border-gray-200 bg-white p-4 text-sm">
-            <h2 className="font-semibold text-gray-900">Device</h2>
-            <p className="mt-2 text-gray-700">
-              {wo.manufacturer} {wo.model}
-            </p>
-            <p className="text-gray-600">Serial: {wo.serialNumber}</p>
-            <p className="text-gray-600">
-              {wo.clientName} — {wo.siteName}
-            </p>
-            <h2 className="mt-4 font-semibold text-gray-900">Fault report</h2>
-            <p className="mt-1 whitespace-pre-wrap text-gray-700">
-              {wo.wo.faultReport}
-            </p>
-            <p className="mt-4 text-gray-600">
-              Opened: {wo.wo.openedAt.toISOString().slice(0, 16).replace("T", " ")}
-            </p>
-            <p className="text-gray-600">
-              Technician: {wo.technicianName ?? "Unassigned"}
-            </p>
-            {wo.wo.invoiceId && (
-              <p className="mt-1 text-gray-600">
-                Invoiced:{" "}
-                <Link
-                  href={`/invoices/${wo.wo.invoiceId}`}
-                  className="underline hover:text-gray-900"
-                >
-                  view invoice
-                </Link>
-              </p>
-            )}
-          </section>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Left column: clinical & asset facts */}
+        <div className="space-y-5 lg:col-span-1">
+          <Card className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Microscope className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr ? "بيانات الجهاز والعطل" : "Device & fault details"}
+              </h2>
+            </div>
+            <dl className="space-y-2.5 text-sm">
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "الموديل" : "Model"}
+                </dt>
+                <dd className="font-medium text-slate-900">
+                  {wo.manufacturer} {wo.model}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "الرقم التسلسلي" : "Serial number"}
+                </dt>
+                <dd className="font-mono text-xs text-slate-700">
+                  {wo.serialNumber}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "العميل والموقع" : "Client & site"}
+                </dt>
+                <dd className="text-slate-700">
+                  {wo.clientName} — {wo.siteName}
+                </dd>
+              </div>
+              <div className="border-t border-slate-100 pt-2.5">
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "وصف العطل" : "Fault report"}
+                </dt>
+                <dd className="mt-1 whitespace-pre-wrap text-slate-800">
+                  {wo.wo.faultReport}
+                </dd>
+              </div>
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2.5">
+                <div>
+                  <dt className="text-xs text-slate-500">
+                    {isAr ? "تاريخ الفتح" : "Opened"}
+                  </dt>
+                  <dd className="font-mono text-xs text-slate-700">
+                    {wo.wo.openedAt.toISOString().slice(0, 16).replace("T", " ")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">
+                    {isAr ? "المهندس المعيّن" : "Technician"}
+                  </dt>
+                  <dd className="text-slate-800">
+                    {wo.technicianName ?? t("common.unassigned")}
+                  </dd>
+                </div>
+              </div>
+              {wo.wo.invoiceId && (
+                <div className="border-t border-slate-100 pt-2.5">
+                  <Link
+                    href={`/invoices/${wo.wo.invoiceId}`}
+                    className="text-xs font-medium text-[#0F766E] hover:underline"
+                  >
+                    {isAr ? "عرض الفاتورة المرتبطة" : "View linked invoice"}
+                  </Link>
+                </div>
+              )}
+            </dl>
+          </Card>
 
           {canManage && (
-            <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+            <Card className="space-y-4 p-5">
+              <div className="flex items-center gap-2">
+                <Wrench className="h-4 w-4 text-[#0F766E]" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "التعيين وتغيير الحالة" : "Dispatch & status"}
+                </h2>
+              </div>
               <AssignForm
                 workOrderId={id}
                 technicians={technicians}
@@ -281,147 +396,252 @@ export default async function WorkOrderDetailPage({
                 workOrderId={id}
                 nextStatuses={nextStatuses(wo.wo.status)}
               />
-            </section>
+            </Card>
           )}
 
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
+          <Card className="p-5">
             <ResolutionForm
               workOrderId={id}
               currentNotes={wo.wo.resolutionNotes}
             />
-          </section>
+          </Card>
 
           {pm && (
-            <section className="rounded-lg border border-gray-200 bg-white p-4">
-              <h2 className="font-semibold text-gray-900">
-                PM checklist: {pm.templateName} (v{pm.templateVersion})
-              </h2>
-              <div className="mt-3">
-                {pm.editable ? (
-                  <PmChecklistForm
-                    workOrderId={id}
-                    items={pm.items}
-                    existing={pm.results}
-                  />
-                ) : (
-                  <PmChecklistReadonly items={pm.items} results={pm.results} />
-                )}
+            <Card className="p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#0F766E]" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "قائمة الصيانة الوقائية" : "PM checklist"}:{" "}
+                  {pm.templateName} (v{pm.templateVersion})
+                </h2>
               </div>
-            </section>
+              {pm.editable ? (
+                <PmChecklistForm
+                  workOrderId={id}
+                  items={pm.items}
+                  existing={pm.results}
+                />
+              ) : (
+                <PmChecklistReadonly items={pm.items} results={pm.results} />
+              )}
+            </Card>
           )}
 
-          {woCalibrations.length > 0 && (
-            <section className="rounded-lg border border-gray-200 bg-white p-4">
-              <h2 className="font-semibold text-gray-900">
-                Calibrations recorded on this work order
-              </h2>
-              <ul className="mt-2 space-y-1 text-sm">
+          <Card className="p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="h-4 w-4 text-[#0F766E]" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "المعايرات" : "Calibrations"}
+                </h2>
+              </div>
+              {canManage && (
+                <Link
+                  href={`/calibrations/new?workOrderId=${id}`}
+                  className="text-xs font-medium text-[#0F766E] hover:underline"
+                >
+                  + {isAr ? "تسجيل معايرة" : "Record calibration"}
+                </Link>
+              )}
+            </div>
+            {woCalibrations.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {isAr
+                  ? "لا توجد معايرات مسجلة على أمر العمل هذا."
+                  : "No calibrations recorded on this work order."}
+              </p>
+            ) : (
+              <ul className="space-y-2 text-sm">
                 {woCalibrations.map((cal) => (
-                  <li key={cal.id} className="flex items-center justify-between gap-2">
-                    <span className="text-gray-700">
-                      {cal.performedAt} —{" "}
-                      <span
-                        className={
-                          cal.result === "pass"
-                            ? "font-medium text-green-700"
-                            : "font-medium text-red-600"
-                        }
-                      >
-                        {cal.result === "pass" ? "Pass" : "Fail"}
-                      </span>
-                      <span className="ml-2 text-xs text-gray-400">
-                        standard {cal.standardName}, cert {cal.standardCertificateNumber}
-                      </span>
-                    </span>
+                  <li
+                    key={cal.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-700">
+                          {cal.performedAt}
+                        </span>
+                        <StatusBadge
+                          label={t(`status.${cal.result}`, cal.result)}
+                          tone={statusTone(cal.result)}
+                        />
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {cal.standardName} · {cal.standardCertificateNumber}
+                      </p>
+                    </div>
                     <Link
                       href={`/calibrations/${cal.id}/certificate`}
-                      className="text-gray-900 underline hover:text-gray-600"
+                      className="shrink-0 text-xs font-medium text-[#0F766E] hover:underline"
                     >
-                      Certificate
+                      {isAr ? "الشهادة" : "Certificate"}
                     </Link>
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+            )}
+          </Card>
 
-          {canManage && (
-            <section className="rounded-lg border border-gray-200 bg-white p-4">
-              <h2 className="font-semibold text-gray-900">Calibration</h2>
-              <p className="mt-1 text-sm text-gray-600">
-                Record a calibration performed on this device during this work
-                order.
-              </p>
-              <Link
-                href={`/calibrations/new?workOrderId=${id}`}
-                className="mt-2 inline-block text-sm text-gray-900 underline hover:text-gray-600"
-              >
-                Record calibration for this work order
-              </Link>
-            </section>
-          )}
-
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
-            <h2 className="font-semibold text-gray-900">Parts used</h2>
+          <Card className="p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Package className="h-4 w-4 text-[#0F766E]" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "قطع الغيار المستخدمة" : "Parts used"}
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+                <Clock className="h-3.5 w-3.5" />
+                {Math.floor(minutesTotal / 60)}h {minutesTotal % 60}m
+              </span>
+            </div>
             {parts.length > 0 ? (
-              <ul className="mt-2 text-sm text-gray-700">
+              <ul className="divide-y divide-slate-100 text-sm text-slate-700">
                 {parts.map((p) => (
-                  <li key={p.id} className="flex justify-between border-b border-gray-100 py-1 last:border-0">
+                  <li key={p.id} className="flex justify-between py-2">
                     <span>
-                      {p.quantity} × {p.partName}
+                      <span className="font-mono text-xs text-slate-500">
+                        {p.quantity} ×
+                      </span>{" "}
+                      {p.partName}
                     </span>
-                    <span>
+                    <span className="font-mono text-xs font-medium text-slate-900">
                       {formatUsd(
                         (Number(p.unitCostUsd) * p.quantity).toFixed(2),
                       )}
                     </span>
                   </li>
                 ))}
-                <li className="flex justify-between pt-2 font-medium">
-                  <span>Parts total</span>
-                  <span>{formatUsd(partsTotal.toFixed(2))}</span>
+                <li className="flex justify-between pt-2.5 font-semibold text-slate-900">
+                  <span>{isAr ? "إجمالي قطع الغيار" : "Parts total"}</span>
+                  <span className="font-mono text-xs">
+                    {formatUsd(partsTotal.toFixed(2))}
+                  </span>
                 </li>
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-gray-500">No parts recorded.</p>
+              <p className="text-xs text-slate-500">
+                {isAr ? "لا توجد قطع غيار مسجلة." : "No parts recorded."}
+              </p>
             )}
-            {canManage && wo.wo.status !== "closed" && wo.wo.status !== "invoiced" && (
-              <div className="mt-3 border-t border-gray-100 pt-3">
-                <PartForm workOrderId={id} catalogParts={catalogParts} locations={activeLocations} />
-              </div>
-            )}
-            <p className="mt-3 text-sm text-gray-600">
-              Labor: {Math.floor(minutesTotal / 60)}h {minutesTotal % 60}m
-            </p>
-          </section>
+            {canManage &&
+              wo.wo.status !== "closed" &&
+              wo.wo.status !== "invoiced" && (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <PartForm
+                    workOrderId={id}
+                    catalogParts={catalogParts}
+                    locations={activeLocations}
+                  />
+                </div>
+              )}
+          </Card>
+
+          {/* Phase 2: Failure/Action Codes & IEC 62353 EST */}
+          <Card className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr
+                  ? "رموز العطل واختبار السلامة الكهربائية (IEC 62353)"
+                  : "Failure codes & Electrical Safety Test"}
+              </h2>
+            </div>
+            <ComplianceEstForm
+              workOrderId={id}
+              failureCode={wo.wo.failureCode}
+              actionCode={wo.wo.actionCode}
+              estPerformed={wo.wo.estPerformed}
+              estResult={wo.wo.estResult}
+              estEarthResistanceOhm={wo.wo.estEarthResistanceOhm}
+              estLeakageCurrentUa={wo.wo.estLeakageCurrentUa}
+            />
+          </Card>
+
+          {/* Phase 2: Work Order Photos & Videos */}
+          <Card className="space-y-4 p-5">
+            <div className="flex items-center gap-2">
+              <Paperclip className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr
+                  ? "صور وفيديوهات الصيانة (قبل / بعد)"
+                  : "Service photos & videos (before / after)"}
+              </h2>
+            </div>
+            {canManage && <WorkOrderMediaUploader workOrderId={id} />}
+            <MediaGallery items={woAttachments} />
+          </Card>
+
+          {/* Phase 2: Customer Digital Signature */}
+          <Card className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <PenTool className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr
+                  ? "التوقيع الرقمي للعميل (يُدرج في تقرير PDF)"
+                  : "Customer digital signature (embedded in Service Report PDF)"}
+              </h2>
+            </div>
+            <CustomerSignaturePad
+              workOrderId={id}
+              existingName={wo.wo.customerSignerName}
+              existingSignature={wo.wo.customerSignatureData}
+              existingSignedAt={
+                wo.wo.customerSignedAt
+                  ? wo.wo.customerSignedAt
+                      .toISOString()
+                      .slice(0, 16)
+                      .replace("T", " ")
+                  : null
+              }
+            />
+          </Card>
         </div>
 
-        {/* Right: timeline */}
-        <div className="space-y-4 lg:col-span-2">
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
+        {/* Right column: activity & timeline */}
+        <div className="space-y-5 lg:col-span-2">
+          <Card className="p-5">
             <NoteForm workOrderId={id} />
-            <div className="mt-3 border-t border-gray-100 pt-3">
+            <div className="mt-4 border-t border-slate-100 pt-4">
               <TimeForm workOrderId={id} />
             </div>
-          </section>
+          </Card>
 
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
-            <h2 className="font-semibold text-gray-900">History</h2>
-            <ul className="mt-3 space-y-3">
-              {events.map((e) => (
-                <li key={e.event.id} className="border-l-2 border-gray-200 pl-3">
-                  <p className="text-sm text-gray-800">{eventLabel(e)}</p>
-                  <p className="text-xs text-gray-500">
-                    {e.actorName ?? "System"} ·{" "}
-                    {e.event.createdAt.toISOString().slice(0, 16).replace("T", " ")}
-                  </p>
-                </li>
-              ))}
-              {events.length === 0 && (
-                <li className="text-sm text-gray-500">No events yet.</li>
-              )}
-            </ul>
-          </section>
+          <Card>
+            <CardHeader
+              title={isAr ? "السجل الزمني" : "Activity timeline"}
+              description={
+                isAr
+                  ? `${events.length} حدث مسجل`
+                  : `${events.length} recorded events`
+              }
+            />
+            <div className="p-5">
+              <ul className="space-y-4">
+                {events.map((e) => (
+                  <li
+                    key={e.event.id}
+                    className="border-s-2 border-teal-200 ps-3.5"
+                  >
+                    <p className="text-sm text-slate-800">{eventLabel(e)}</p>
+                    <p className="mt-0.5 font-mono text-xs text-slate-500">
+                      {e.actorName ?? (isAr ? "النظام" : "System")} ·{" "}
+                      {e.event.createdAt
+                        .toISOString()
+                        .slice(0, 16)
+                        .replace("T", " ")}
+                    </p>
+                  </li>
+                ))}
+                {events.length === 0 && (
+                  <li className="text-sm text-slate-500">
+                    {isAr ? "لا توجد أحداث بعد." : "No events yet."}
+                  </li>
+                )}
+              </ul>
+            </div>
+          </Card>
         </div>
       </div>
     </div>

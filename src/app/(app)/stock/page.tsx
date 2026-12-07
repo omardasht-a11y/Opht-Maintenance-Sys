@@ -10,6 +10,7 @@ import {
   users,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 import { STOCK_MOVEMENT_LABELS } from "@/lib/stock";
@@ -18,7 +19,10 @@ import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function StockPage() {
-  const user = await requirePermission("devices:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("devices:read"),
+    getI18n(),
+  ]);
   const canManage = can(user.role, "devices:write");
 
   const [levels, movements] = await Promise.all([
@@ -44,6 +48,8 @@ export default async function StockPage() {
         quantityDelta: stockMovements.quantityDelta,
         resultingQuantity: stockMovements.resultingQuantity,
         unitCostUsd: stockMovements.unitCostUsd,
+        lotNumber: stockMovements.lotNumber,
+        expiryDate: stockMovements.expiryDate,
         note: stockMovements.note,
         createdAt: stockMovements.createdAt,
         partName: parts.name,
@@ -68,12 +74,12 @@ export default async function StockPage() {
           <>
             <Link href="/stock/locations" className={buttonSecondaryClass}>
               <Warehouse className="h-4 w-4 text-[#0F766E]" />
-              Locations
+              {tr("Locations")}
             </Link>
             {canManage && (
               <Link href="/stock/new" className={buttonClass}>
                 <Plus className="h-4 w-4" />
-                Record movement
+                {tr("Record movement")}
               </Link>
             )}
           </>
@@ -90,9 +96,9 @@ export default async function StockPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Part</th>
-                  <th className="px-5 py-3 text-start">Location</th>
-                  <th className="px-5 py-3 text-start">Quantity</th>
+                  <th className="px-5 py-3 text-start">{tr("Part")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Location")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Quantity")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -145,14 +151,14 @@ export default async function StockPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">When</th>
-                  <th className="px-5 py-3 text-start">Part</th>
-                  <th className="px-5 py-3 text-start">Location</th>
-                  <th className="px-5 py-3 text-start">Type</th>
-                  <th className="px-5 py-3 text-start">Delta</th>
-                  <th className="px-5 py-3 text-start">Result</th>
-                  <th className="px-5 py-3 text-start">By</th>
-                  <th className="px-5 py-3 text-start">Note</th>
+                  <th className="px-5 py-3 text-start">{tr("When")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Part")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Location")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Type")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Delta")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Result")}</th>
+                  <th className="px-5 py-3 text-start">{tr("By")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Note")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -200,10 +206,16 @@ export default async function StockPage() {
                       {row.resultingQuantity}
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">
-                      {row.actorName ?? "System"}
+                      {row.actorName ?? tr("System")}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-500">
-                      {row.note ?? "—"}
+                      <div>{row.note ?? "—"}</div>
+                      {(row.lotNumber || row.expiryDate) && (
+                        <div className="mt-0.5 flex flex-wrap gap-1.5 font-mono text-[11px] text-teal-600 dark:text-teal-400">
+                          {row.lotNumber && <span>LOT {row.lotNumber}</span>}
+                          {row.expiryDate && <span>EXP {row.expiryDate}</span>}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

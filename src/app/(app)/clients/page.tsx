@@ -4,6 +4,7 @@ import { Building2, Plus, Upload } from "lucide-react";
 import { db } from "@/db";
 import { clients } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass, buttonSecondaryClass } from "@/lib/form-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,7 +21,10 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await requirePermission("clients:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("clients:read"),
+    getI18n(),
+  ]);
   const { page: rawPage } = await searchParams;
   const page = parsePage(rawPage);
 
@@ -52,11 +56,11 @@ export default async function ClientsPage({
             <>
               <Link href="/import" className={buttonSecondaryClass}>
                 <Upload className="h-4 w-4 text-[#0F766E]" />
-                CSV import
+                {tr("CSV import")}
               </Link>
               <Link href="/clients/new" className={buttonClass}>
                 <Plus className="h-4 w-4" />
-                Add client
+                {tr("Add client")}
               </Link>
             </>
           ) : undefined
@@ -69,12 +73,12 @@ export default async function ClientsPage({
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Organization</th>
-                  <th className="px-5 py-3 text-start">Primary contact</th>
-                  <th className="px-5 py-3 text-start">Email</th>
-                  <th className="px-5 py-3 text-start">Phone</th>
-                  <th className="px-5 py-3 text-start">Sites</th>
-                  <th className="px-5 py-3 text-start">Devices</th>
+                  <th className="px-5 py-3 text-start">{tr("Organization")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Primary contact")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Email")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Phone")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Sites")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Devices")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -104,7 +108,7 @@ export default async function ClientsPage({
                         href={`/clients/${row.id}/edit`}
                         className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                       >
-                        Edit
+                        {tr("Edit")}
                       </Link>
                     </td>
                   </tr>
@@ -121,7 +125,7 @@ export default async function ClientsPage({
               can(user.role, "clients:write") ? (
                 <Link href="/clients/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add client
+                  {tr("Add client")}
                 </Link>
               ) : undefined
             }

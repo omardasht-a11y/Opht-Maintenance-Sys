@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import {
+  deviceOwnershipEnum,
+  deviceRiskClassEnum,
   devices,
   deviceStatusEnum,
 } from "@/db/schema";
@@ -16,13 +18,29 @@ import type { ActionState } from "@/lib/form-state";
 
 const dateString = optionalIsoDateSchema;
 
+const optionalEnum = <T extends readonly [string, ...string[]]>(values: T) =>
+  z.preprocess(
+    (v) => (v === "" || v === undefined ? null : v),
+    z.enum(values).nullable(),
+  );
+
 const deviceSchema = z.object({
   modelId: z.string().uuid("Choose a device model"),
   siteId: z.string().uuid("Choose a site"),
   serialNumber: z.string().trim().min(1, "Serial number is required").max(120),
+  assetTag: z.string().trim().max(80).optional(),
+  udi: z.string().trim().max(120).optional(),
+  softwareVersion: z.string().trim().max(80).optional(),
   status: z.enum(deviceStatusEnum.enumValues),
+  department: z.string().trim().max(120).optional(),
+  roomLocation: z.string().trim().max(120).optional(),
+  riskClass: optionalEnum(deviceRiskClassEnum.enumValues),
+  ownershipType: optionalEnum(deviceOwnershipEnum.enumValues),
+  supplierVendor: z.string().trim().max(160).optional(),
+  purchaseDate: dateString,
   installationDate: dateString,
   warrantyUntil: dateString,
+  endOfSupportDate: dateString,
   notes: z.string().trim().max(4000).optional(),
 });
 
@@ -49,9 +67,19 @@ export async function createDevice(
         modelId: data.modelId,
         siteId: data.siteId,
         serialNumber: data.serialNumber,
+        assetTag: data.assetTag || null,
+        udi: data.udi || null,
+        softwareVersion: data.softwareVersion || null,
         status: data.status,
+        department: data.department || null,
+        roomLocation: data.roomLocation || null,
+        riskClass: data.riskClass,
+        ownershipType: data.ownershipType,
+        supplierVendor: data.supplierVendor || null,
+        purchaseDate: data.purchaseDate || null,
         installationDate: data.installationDate || null,
         warrantyUntil: data.warrantyUntil || null,
+        endOfSupportDate: data.endOfSupportDate || null,
         notes: data.notes || null,
       })
       .returning({ id: devices.id });
@@ -66,6 +94,7 @@ export async function createDevice(
     });
 
     revalidatePath("/devices");
+    revalidatePath("/portal/devices");
     return { success: "Device registered." };
   } catch (error) {
     return {
@@ -108,9 +137,19 @@ export async function updateDevice(
         modelId: data.modelId,
         siteId: data.siteId,
         serialNumber: data.serialNumber,
+        assetTag: data.assetTag || null,
+        udi: data.udi || null,
+        softwareVersion: data.softwareVersion || null,
         status: data.status,
+        department: data.department || null,
+        roomLocation: data.roomLocation || null,
+        riskClass: data.riskClass,
+        ownershipType: data.ownershipType,
+        supplierVendor: data.supplierVendor || null,
+        purchaseDate: data.purchaseDate || null,
         installationDate: data.installationDate || null,
         warrantyUntil: data.warrantyUntil || null,
+        endOfSupportDate: data.endOfSupportDate || null,
         notes: data.notes || null,
         updatedAt: new Date(),
       })
@@ -135,5 +174,6 @@ export async function updateDevice(
   });
 
   revalidatePath("/devices");
+  revalidatePath("/portal/devices");
   return { success: "Device updated." };
 }

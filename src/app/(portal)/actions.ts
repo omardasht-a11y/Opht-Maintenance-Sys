@@ -24,9 +24,10 @@ import { nextTicketNumber } from "@/lib/wo-number";
 import {
   buildObjectKey,
   headObject,
-  isAllowedPhotoType,
+  isAllowedMediaType,
   MAX_PHOTOS_PER_TICKET,
-  MAX_UPLOAD_BYTES,
+  MAX_VIDEO_UPLOAD_BYTES,
+  maxBytesForType,
   presignUpload,
   storageConfigured,
 } from "@/lib/storage";
@@ -49,7 +50,7 @@ async function clientIp(): Promise<string | null> {
 const uploadRequestSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   contentType: z.string().trim().min(1).max(100),
-  sizeBytes: z.coerce.number().int().min(1).max(MAX_UPLOAD_BYTES),
+  sizeBytes: z.coerce.number().int().min(1).max(MAX_VIDEO_UPLOAD_BYTES),
 });
 
 export async function requestPhotoUpload(
@@ -60,7 +61,7 @@ export async function requestPhotoUpload(
   const user = await requirePortalUser();
 
   if (!storageConfigured()) {
-    return { error: "Photo uploads are not configured on this server." };
+    return { error: "Media uploads are not configured on this server." };
   }
 
   const parsed = uploadRequestSchema.safeParse({
@@ -72,17 +73,27 @@ export async function requestPhotoUpload(
     return {
       error:
         parsed.error.issues[0]?.message ??
-        `Photos must be images up to ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB.`,
+        `File exceeds the maximum allowed upload size.`,
     };
   }
-  if (!isAllowedPhotoType(parsed.data.contentType)) {
-    return { error: "Only JPEG, PNG, WebP or HEIC photos are allowed." };
+  const cleanType = parsed.data.contentType.split(";")[0]?.trim() ?? "";
+  if (!isAllowedMediaType(cleanType)) {
+    return {
+      error:
+        "Only JPEG, PNG, WebP, HEIC images or MP4, WebM, MOV videos are allowed.",
+    };
+  }
+  const limit = maxBytesForType(cleanType);
+  if (parsed.data.sizeBytes > limit) {
+    return {
+      error: `File exceeds the ${Math.round(limit / 1024 / 1024)} MB limit for this media type.`,
+    };
   }
 
   const objectKey = buildObjectKey(`tickets/${user.clientId}`, parsed.data.fileName);
   const uploadUrl = await presignUpload(
     objectKey,
-    parsed.data.contentType,
+    cleanType,
     parsed.data.sizeBytes,
   );
   return { objectKey, uploadUrl };
@@ -152,12 +163,13 @@ async function verifyAndRecordPhotos(
     if (!head.exists) {
       return `"${photo.fileName}" did not reach storage. Please try again.`;
     }
-    if (head.contentLength <= 0 || head.contentLength > MAX_UPLOAD_BYTES) {
-      return `"${photo.fileName}" is larger than ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)} MB.`;
-    }
     const verifiedType = head.contentType?.split(";")[0]?.trim() ?? "";
-    if (!isAllowedPhotoType(verifiedType)) {
-      return `"${photo.fileName}" is not an allowed image type.`;
+    if (!isAllowedMediaType(verifiedType)) {
+      return `"${photo.fileName}" is not an allowed image or video type.`;
+    }
+    const maxBytes = maxBytesForType(verifiedType);
+    if (head.contentLength <= 0 || head.contentLength > maxBytes) {
+      return `"${photo.fileName}" is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`;
     }
 
     await db.insert(attachments).values({
@@ -180,7 +192,7 @@ async function verifyAndRecordPhotos(
 const createTicketSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   description: z.string().trim().min(1, "Description is required").max(5000),
-  deviceId: z.string().uuid().optional().or(z.literal("")),
+  deviceId: z.string().uuid("Please select the affected device"),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
 });
 
@@ -200,20 +212,17 @@ export async function createPortalTicket(
     return { error: "Invalid photo data. Please try again." };
   }
 
-  // Device must belong to the client organization's own sites.
-  let deviceId: string | null = null;
-  if (parsed.data.deviceId && parsed.data.deviceId !== "") {
-    const [device] = await db
-      .select({ id: devices.id })
-      .from(devices)
-      .innerJoin(sites, eq(devices.siteId, sites.id))
-      .where(
-        and(eq(devices.id, parsed.data.deviceId), eq(sites.clientId, user.clientId)),
-      )
-      .limit(1);
-    if (!device) return { error: "Device not found in your organization." };
-    deviceId = device.id;
-  }
+  // Device is required and must belong to the client organization's own sites.
+  const [device] = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .innerJoin(sites, eq(devices.siteId, sites.id))
+    .where(
+      and(eq(devices.id, parsed.data.deviceId), eq(sites.clientId, user.clientId)),
+    )
+    .limit(1);
+  if (!device) return { error: "Device not found in your organization." };
+  const deviceId = device.id;
 
   let ticket: { id: string; number: string };
   try {

@@ -4,6 +4,7 @@ import { Clock, Plus } from "lucide-react";
 import { db } from "@/db";
 import { laborRates } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import { can } from "@/lib/rbac";
 import { buttonClass } from "@/lib/form-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -11,7 +12,10 @@ import { Card, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export default async function LaborRatesPage() {
-  const user = await requirePermission("billing:read");
+  const [user, { tr }] = await Promise.all([
+    requirePermission("billing:read"),
+    getI18n(),
+  ]);
 
   const rows = await db
     .select()
@@ -27,7 +31,7 @@ export default async function LaborRatesPage() {
           can(user.role, "billing:write") ? (
             <Link href="/labor-rates/new" className={buttonClass}>
               <Plus className="h-4 w-4" />
-              Add rate
+              {tr("Add rate")}
             </Link>
           ) : undefined
         }
@@ -39,10 +43,10 @@ export default async function LaborRatesPage() {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Rate name</th>
-                  <th className="px-5 py-3 text-start">Hourly rate</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Notes</th>
+                  <th className="px-5 py-3 text-start">{tr("Rate name")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Hourly rate")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Notes")}</th>
                   <th className="px-5 py-3 text-end" />
                 </tr>
               </thead>
@@ -77,7 +81,7 @@ export default async function LaborRatesPage() {
                           href={`/labor-rates/${row.id}/edit`}
                           className="text-xs font-medium text-[#0F766E] hover:text-[#0B2545] hover:underline"
                         >
-                          Edit
+                          {tr("Edit")}
                         </Link>
                       )}
                     </td>
@@ -95,7 +99,7 @@ export default async function LaborRatesPage() {
               can(user.role, "billing:write") ? (
                 <Link href="/labor-rates/new" className={buttonClass}>
                   <Plus className="h-4 w-4" />
-                  Add rate
+                  {tr("Add rate")}
                 </Link>
               ) : undefined
             }

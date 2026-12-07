@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
+import { ArrowLeft, Paperclip, LifeBuoy } from "lucide-react";
 import { db } from "@/db";
 import {
   attachments,
@@ -14,10 +15,12 @@ import {
 } from "@/db/schema";
 import { requireStaffUser } from "@/lib/session";
 import { isUuid } from "@/lib/db-errors";
-import {
-  TICKET_PRIORITY_LABELS,
-  TICKET_STATUS_LABELS,
-} from "@/lib/tickets";
+import { getI18n } from "@/lib/i18n/server";
+import { TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS } from "@/lib/tickets";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, CardHeader } from "@/components/ui/card";
+import { StatusBadge, statusTone } from "@/components/ui/status-badge";
+import { MediaGallery } from "@/components/ui/media-gallery";
 import { TicketActions } from "./ticket-actions";
 
 export default async function TicketDetailPage({
@@ -28,6 +31,9 @@ export default async function TicketDetailPage({
   await requireStaffUser();
   const { id } = await params;
   if (!isUuid(id)) notFound();
+
+  const { locale, t } = await getI18n();
+  const isAr = locale === "ar";
 
   const [ticket] = await db
     .select({
@@ -57,177 +63,227 @@ export default async function TicketDetailPage({
     .limit(1);
   if (!ticket) notFound();
 
-  const events = await db
-    .select({
-      id: ticketEvents.id,
-      eventType: ticketEvents.eventType,
-      body: ticketEvents.body,
-      oldStatus: ticketEvents.oldStatus,
-      newStatus: ticketEvents.newStatus,
-      createdAt: ticketEvents.createdAt,
-      authorName: users.name,
-    })
-    .from(ticketEvents)
-    .innerJoin(users, eq(ticketEvents.authorUserId, users.id))
-    .where(eq(ticketEvents.ticketId, ticket.id))
-    .orderBy(asc(ticketEvents.createdAt));
-
-  const photos = await db
-    .select({
-      id: attachments.id,
-      fileName: attachments.fileName,
-      contentType: attachments.contentType,
-      sizeBytes: attachments.sizeBytes,
-      createdAt: attachments.createdAt,
-    })
-    .from(attachments)
-    .where(and(eq(attachments.kind, "ticket"), eq(attachments.entityId, ticket.id)))
-    .orderBy(asc(attachments.createdAt));
-
-  const deviceOptions = await db
-    .select({
-      id: devices.id,
-      manufacturer: deviceModels.manufacturer,
-      model: deviceModels.model,
-      serialNumber: devices.serialNumber,
-    })
-    .from(devices)
-    .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
-    .innerJoin(sites, eq(devices.siteId, sites.id))
-    .innerJoin(
-      tickets,
-      eq(sites.clientId, tickets.clientId),
-    )
-    .where(eq(tickets.id, ticket.id))
-    .orderBy(devices.serialNumber);
+  const [events, photos, deviceOptions] = await Promise.all([
+    db
+      .select({
+        id: ticketEvents.id,
+        eventType: ticketEvents.eventType,
+        body: ticketEvents.body,
+        oldStatus: ticketEvents.oldStatus,
+        newStatus: ticketEvents.newStatus,
+        createdAt: ticketEvents.createdAt,
+        authorName: users.name,
+      })
+      .from(ticketEvents)
+      .innerJoin(users, eq(ticketEvents.authorUserId, users.id))
+      .where(eq(ticketEvents.ticketId, ticket.id))
+      .orderBy(asc(ticketEvents.createdAt)),
+    db
+      .select({
+        id: attachments.id,
+        fileName: attachments.fileName,
+        contentType: attachments.contentType,
+        sizeBytes: attachments.sizeBytes,
+        createdAt: attachments.createdAt,
+      })
+      .from(attachments)
+      .where(
+        and(eq(attachments.kind, "ticket"), eq(attachments.entityId, ticket.id)),
+      )
+      .orderBy(asc(attachments.createdAt)),
+    db
+      .select({
+        id: devices.id,
+        manufacturer: deviceModels.manufacturer,
+        model: deviceModels.model,
+        serialNumber: devices.serialNumber,
+      })
+      .from(devices)
+      .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
+      .innerJoin(sites, eq(devices.siteId, sites.id))
+      .innerJoin(tickets, eq(sites.clientId, tickets.clientId))
+      .where(eq(tickets.id, ticket.id))
+      .orderBy(devices.serialNumber),
+  ]);
 
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/tickets" className="text-sm text-gray-500 hover:text-gray-900">
-          ← Tickets
+        <Link
+          href="/tickets"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-[#0B2545]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          {t("nav.tickets")}
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold text-gray-900">
-            {ticket.number} — {ticket.title}
-          </h1>
-          <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-            {TICKET_STATUS_LABELS[ticket.status]}
-          </span>
-          <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-            {TICKET_PRIORITY_LABELS[ticket.priority] ?? ticket.priority} priority
-          </span>
+        <div className="mt-2">
+          <PageHeader
+            title={`${ticket.number} — ${ticket.title}`}
+            subtitle={`${ticket.clientName} · ${ticket.reporterName}`}
+            badge={
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  label={t(
+                    `status.${ticket.status}`,
+                    TICKET_STATUS_LABELS[ticket.status],
+                  )}
+                  tone={statusTone(ticket.status)}
+                />
+                <StatusBadge
+                  label={t(
+                    `status.${ticket.priority}`,
+                    TICKET_PRIORITY_LABELS[ticket.priority] ?? ticket.priority,
+                  )}
+                  tone={statusTone(ticket.priority)}
+                  dot={false}
+                />
+              </div>
+            }
+          />
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
-            <h2 className="text-sm font-medium text-gray-900">Reported issue</h2>
-            <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700">
+        <div className="space-y-5 lg:col-span-2">
+          <Card className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <LifeBuoy className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr ? "تفاصيل البلاغ" : "Reported issue"}
+              </h2>
+            </div>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
               {ticket.description}
             </p>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <dt className="text-gray-500">Client</dt>
-              <dd className="text-gray-900">{ticket.clientName}</dd>
-              <dt className="text-gray-500">Reported by</dt>
-              <dd className="text-gray-900">
-                {ticket.reporterName} ({ticket.reporterEmail})
-              </dd>
-              <dt className="text-gray-500">Device</dt>
-              <dd className="text-gray-900">
-                {ticket.deviceSerial
-                  ? `${ticket.deviceManufacturer} ${ticket.deviceModel} — SN ${ticket.deviceSerial}`
-                  : "Not specified"}
-              </dd>
+            <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "العميل" : "Client"}
+                </dt>
+                <dd className="font-medium text-slate-900">
+                  {ticket.clientName}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "المبلّغ" : "Reported by"}
+                </dt>
+                <dd className="text-slate-800">
+                  {ticket.reporterName}{" "}
+                  <span className="font-mono text-xs text-slate-500">
+                    ({ticket.reporterEmail})
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "الجهاز" : "Device"}
+                </dt>
+                <dd className="text-slate-800">
+                  {ticket.deviceSerial
+                    ? `${ticket.deviceManufacturer} ${ticket.deviceModel} — SN ${ticket.deviceSerial}`
+                    : isAr
+                      ? "غير محدد"
+                      : "Not specified"}
+                </dd>
+              </div>
               {ticket.siteName && (
-                <>
-                  <dt className="text-gray-500">Site</dt>
-                  <dd className="text-gray-900">{ticket.siteName}</dd>
-                </>
+                <div>
+                  <dt className="text-xs text-slate-500">
+                    {isAr ? "الموقع" : "Site"}
+                  </dt>
+                  <dd className="text-slate-800">{ticket.siteName}</dd>
+                </div>
               )}
-              <dt className="text-gray-500">Work order</dt>
-              <dd className="text-gray-900">
-                {ticket.workOrderId ? (
-                  <Link
-                    href={`/work-orders/${ticket.workOrderId}`}
-                    className="underline hover:text-gray-600"
-                  >
-                    Open work order
-                  </Link>
-                ) : (
-                  <span className="text-gray-400">Not converted yet</span>
-                )}
-              </dd>
-            </dl>
-          </section>
-
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
-            <h2 className="text-sm font-medium text-gray-900">Photos</h2>
-            {photos.length === 0 ? (
-              <p className="mt-2 text-sm text-gray-500">No photos attached.</p>
-            ) : (
-              <ul className="mt-2 space-y-1 text-sm">
-                {photos.map((p) => (
-                  <li key={p.id}>
-                    <a
-                      href={`/api/attachments/${p.id}`}
-                      className="underline hover:text-gray-600"
-                      target="_blank"
-                      rel="noreferrer"
+              <div>
+                <dt className="text-xs text-slate-500">
+                  {isAr ? "أمر العمل" : "Work order"}
+                </dt>
+                <dd>
+                  {ticket.workOrderId ? (
+                    <Link
+                      href={`/work-orders/${ticket.workOrderId}`}
+                      className="font-medium text-[#0F766E] hover:underline"
                     >
-                      {p.fileName}
-                    </a>
-                    <span className="ml-2 text-xs text-gray-400">
-                      {Math.round(p.sizeBytes / 1024)} KB
+                      {isAr ? "فتح أمر العمل" : "Open work order"}
+                    </Link>
+                  ) : (
+                    <span className="text-slate-400">
+                      {isAr ? "لم يُحوَّل بعد" : "Not converted yet"}
                     </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Paperclip className="h-4 w-4 text-[#0F766E]" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                {isAr ? "الصور والفيديو والمرفقات" : "Photos, videos & attachments"}
+              </h2>
+            </div>
+            <MediaGallery items={photos} />
+          </Card>
+
+          <Card>
+            <CardHeader title={isAr ? "السجل الزمني" : "History"} />
+            <div className="p-5">
+              <ol className="space-y-4">
+                {events.map((e) => (
+                  <li
+                    key={e.id}
+                    className="border-s-2 border-teal-200 ps-3.5"
+                  >
+                    <p className="text-sm font-medium text-slate-900">
+                      {e.eventType === "status_change"
+                        ? `${t("common.status")}: ${e.oldStatus ?? "—"} → ${e.newStatus ?? "—"}`
+                        : e.eventType === "conversion"
+                          ? isAr
+                            ? "تم التحويل إلى أمر عمل"
+                            : "Converted to work order"
+                          : e.eventType === "created"
+                            ? isAr
+                              ? "تم إنشاء التذكرة"
+                              : "Ticket created"
+                            : isAr
+                              ? "تعليق"
+                              : "Comment"}
+                    </p>
+                    {e.body && (
+                      <p className="mt-0.5 whitespace-pre-wrap text-sm text-slate-600">
+                        {e.body}
+                      </p>
+                    )}
+                    <p className="mt-1 font-mono text-xs text-slate-400">
+                      {e.authorName} ·{" "}
+                      {e.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                    </p>
                   </li>
                 ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="rounded-lg border border-gray-200 bg-white p-4">
-            <h2 className="text-sm font-medium text-gray-900">History</h2>
-            <ol className="mt-3 space-y-3">
-              {events.map((e) => (
-                <li key={e.id} className="border-l-2 border-gray-200 pl-3">
-                  <p className="text-sm text-gray-900">
-                    {e.eventType === "status_change"
-                      ? `Status: ${e.oldStatus ?? "—"} → ${e.newStatus ?? "—"}`
-                      : e.eventType === "conversion"
-                        ? "Converted to work order"
-                        : e.eventType === "created"
-                          ? "Ticket created"
-                          : "Comment"}
-                  </p>
-                  {e.body && (
-                    <p className="whitespace-pre-wrap text-sm text-gray-600">
-                      {e.body}
-                    </p>
-                  )}
-                  <p className="mt-0.5 text-xs text-gray-400">
-                    {e.authorName} · {e.createdAt.toISOString().slice(0, 16).replace("T", " ")}
-                  </p>
-                </li>
-              ))}
-              {events.length === 0 && (
-                <li className="text-sm text-gray-500">No events yet.</li>
-              )}
-            </ol>
-          </section>
+                {events.length === 0 && (
+                  <li className="text-sm text-slate-500">
+                    {isAr ? "لا توجد أحداث بعد." : "No events yet."}
+                  </li>
+                )}
+              </ol>
+            </div>
+          </Card>
         </div>
 
         <div>
-          <TicketActions
-            ticketId={ticket.id}
-            status={ticket.status}
-            hasWorkOrder={Boolean(ticket.workOrderId)}
-            deviceOptions={deviceOptions.map((d) => ({
-              id: d.id,
-              label: `${d.manufacturer} ${d.model} — SN ${d.serialNumber}`,
-            }))}
-          />
+          <Card className="p-5">
+            <TicketActions
+              ticketId={ticket.id}
+              status={ticket.status}
+              hasWorkOrder={Boolean(ticket.workOrderId)}
+              deviceOptions={deviceOptions.map((d) => ({
+                id: d.id,
+                label: `${d.manufacturer} ${d.model} — SN ${d.serialNumber}`,
+              }))}
+            />
+          </Card>
         </div>
       </div>
     </div>

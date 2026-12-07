@@ -3,8 +3,11 @@
 import { signOut } from "next-auth/react";
 import { LogOut } from "lucide-react";
 import { clearOfflineData } from "@/lib/offline/db";
+import { useLocale } from "@/lib/i18n/client";
 
 export default function SignOutButton() {
+  const { t } = useLocale();
+
   async function handleSignOut() {
     try {
       await clearOfflineData();
@@ -22,11 +25,11 @@ export default function SignOutButton() {
     <button
       type="button"
       onClick={handleSignOut}
-      title="Sign out"
+      title={t("shell.signOut")}
       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
     >
-      <LogOut className="h-3.5 w-3.5" />
-      <span className="hidden sm:inline">Sign out</span>
+      <LogOut className="h-3.5 w-3.5 rtl:rotate-180" />
+      <span className="hidden sm:inline">{t("shell.signOut")}</span>
     </button>
   );
 }

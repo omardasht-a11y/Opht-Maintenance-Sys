@@ -2,8 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { removeContractDevice } from "../actions";
+import { useLocale } from "@/lib/i18n/client";
 
 export function RemoveDeviceButton({ id }: { id: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +24,13 @@ export function RemoveDeviceButton({ id }: { id: string }) {
           });
         }}
       >
-        {pending ? "Removing…" : "Remove"}
+        {pending
+          ? isAr
+            ? "جارٍ الإزالة..."
+            : "Removing…"
+          : isAr
+            ? "إزالة"
+            : "Remove"}
       </button>
       {error && <span className="text-xs text-red-600">{error}</span>}
     </span>

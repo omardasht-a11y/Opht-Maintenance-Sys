@@ -8,6 +8,7 @@ import {
   buttonClass,
   type ActionState,
 } from "@/lib/form-state";
+import { useLocale } from "@/lib/i18n/client";
 
 const initialState: ActionState = {};
 
@@ -26,10 +27,15 @@ export function ContractForm({
     billingIntervalMonths: number;
     defaultPeriodicFeeUsd: string;
     laborRateUsd: string | null;
+    coverageTier?: string;
+    slaResponseHours?: number;
+    slaResolutionHours?: number;
     notes: string | null;
   };
   clients: ClientOption[];
 }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(
     contract ? updateContract : createContract,
     initialState,
@@ -40,7 +46,7 @@ export function ContractForm({
       {contract && <input type="hidden" name="id" value={contract.id} />}
       <div>
         <label htmlFor="clientId" className={labelClass}>
-          Client
+          {isAr ? "العميل" : "Client"}
         </label>
         <select
           id="clientId"
@@ -50,7 +56,7 @@ export function ContractForm({
           required
         >
           <option value="" disabled>
-            Select a client
+            {isAr ? "اختر العميل" : "Select a client"}
           </option>
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
@@ -61,7 +67,7 @@ export function ContractForm({
       </div>
       <div>
         <label htmlFor="title" className={labelClass}>
-          Title
+          {isAr ? "عنوان العقد" : "Title"}
         </label>
         <input
           id="title"
@@ -69,14 +75,18 @@ export function ContractForm({
           maxLength={200}
           defaultValue={contract?.title ?? ""}
           className={inputClass}
-          placeholder="e.g. Annual preventive maintenance 2027"
+          placeholder={
+            isAr
+              ? "مثال: عقد الصيانة الوقائية السنوي 2027"
+              : "e.g. Annual preventive maintenance 2027"
+          }
           required
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="startDate" className={labelClass}>
-            Start date
+            {isAr ? "تاريخ البدء" : "Start date"}
           </label>
           <input
             id="startDate"
@@ -89,7 +99,7 @@ export function ContractForm({
         </div>
         <div>
           <label htmlFor="endDate" className={labelClass}>
-            End date (optional)
+            {isAr ? "تاريخ الانتهاء (اختياري)" : "End date (optional)"}
           </label>
           <input
             id="endDate"
@@ -100,10 +110,10 @@ export function ContractForm({
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="billingIntervalMonths" className={labelClass}>
-            Billing interval (months)
+            {isAr ? "دورة الفوترة (بالأشهر)" : "Billing interval (months)"}
           </label>
           <input
             id="billingIntervalMonths"
@@ -118,7 +128,7 @@ export function ContractForm({
         </div>
         <div>
           <label htmlFor="defaultPeriodicFee" className={labelClass}>
-            Default periodic fee (USD)
+            {isAr ? "الرسوم الدورية الافتراضية (دولار)" : "Default periodic fee (USD)"}
           </label>
           <input
             id="defaultPeriodicFee"
@@ -130,14 +140,18 @@ export function ContractForm({
             className={inputClass}
             required
           />
-          <p className="mt-1 text-xs text-gray-500">
-            Charged per covered device, per interval. Devices can override it.
+          <p className="mt-1 text-xs text-slate-500">
+            {isAr
+              ? "تُحتسب لكل جهاز مشمول عن كل دورة فوترة، ويمكن تخصيصها لكل جهاز."
+              : "Charged per covered device, per interval. Devices can override it."}
           </p>
         </div>
       </div>
       <div>
         <label htmlFor="laborRate" className={labelClass}>
-          Labor rate override (USD/hour, optional)
+          {isAr
+            ? "تخصيص أجر العمل (دولار/ساعة، اختياري)"
+            : "Labor rate override (USD/hour, optional)"}
         </label>
         <input
           id="laborRate"
@@ -148,14 +162,66 @@ export function ContractForm({
           defaultValue={contract?.laborRateUsd ?? ""}
           className={inputClass}
         />
-        <p className="mt-1 text-xs text-gray-500">
-          When set, labor on this contract&apos;s devices is billed at this
-          rate instead of the default labor rate.
+        <p className="mt-1 text-xs text-slate-500">
+          {isAr
+            ? "عند تحديده، تُفوتر ساعات العمل لأجهزة هذا العقد بهذا السعر بدلاً من السعر الافتراضي."
+            : "When set, labor on this contract's devices is billed at this rate instead of the default labor rate."}
         </p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div>
+          <label htmlFor="coverageTier" className={labelClass}>
+            {isAr ? "مستوى التغطية" : "Coverage tier"}
+          </label>
+          <select
+            id="coverageTier"
+            name="coverageTier"
+            defaultValue={contract?.coverageTier ?? "pm_only"}
+            className={inputClass}
+          >
+            <option value="pm_only">
+              {isAr ? "صيانة وقائية فقط (PM)" : "PM only"}
+            </option>
+            <option value="labor_pm">
+              {isAr ? "عمل هندسي + صيانة وقائية" : "Labor + PM"}
+            </option>
+            <option value="comprehensive">
+              {isAr ? "شامل (قطع غيار + عمل + صيانة وقائية)" : "Comprehensive (Parts + Labor + PM)"}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="slaResponseHours" className={labelClass}>
+            {isAr ? "زمن الاستجابة SLA (ساعة)" : "SLA response (hours)"}
+          </label>
+          <input
+            id="slaResponseHours"
+            name="slaResponseHours"
+            type="number"
+            min={1}
+            max={720}
+            defaultValue={contract?.slaResponseHours ?? 24}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="slaResolutionHours" className={labelClass}>
+            {isAr ? "زمن الإصلاح SLA (ساعة)" : "SLA resolution (hours)"}
+          </label>
+          <input
+            id="slaResolutionHours"
+            name="slaResolutionHours"
+            type="number"
+            min={1}
+            max={2160}
+            defaultValue={contract?.slaResolutionHours ?? 72}
+            className={inputClass}
+          />
+        </div>
       </div>
       <div>
         <label htmlFor="notes" className={labelClass}>
-          Notes (optional)
+          {isAr ? "ملاحظات (اختياري)" : "Notes (optional)"}
         </label>
         <textarea
           id="notes"
@@ -167,13 +233,23 @@ export function ContractForm({
         />
       </div>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-rose-600">{state.error}</p>}
       {state.success && (
-        <p className="text-sm text-green-700">{state.success}</p>
+        <p className="text-sm text-emerald-700">{state.success}</p>
       )}
 
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Saving…" : contract ? "Save contract" : "Create contract"}
+        {pending
+          ? isAr
+            ? "جارٍ الحفظ..."
+            : "Saving…"
+          : contract
+            ? isAr
+              ? "حفظ العقد"
+              : "Save contract"
+            : isAr
+              ? "إنشاء العقد"
+              : "Create contract"}
       </button>
     </form>
   );

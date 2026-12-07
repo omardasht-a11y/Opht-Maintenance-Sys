@@ -8,6 +8,7 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import {
   invoiceLines,
+  invoicePayments,
   invoices,
   settings,
   workOrders,
@@ -439,4 +440,94 @@ export async function voidInvoice(id: string): Promise<ActionState> {
   revalidatePath(`/invoices/${id}`);
   revalidatePath("/work-orders");
   return { success: "Invoice voided. Its work orders are billable again." };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: Partial / Full Invoice Payments & Reference Tracking
+// ---------------------------------------------------------------------------
+
+const paymentSchema = z.object({
+  invoiceId: z.string().uuid(),
+  amountUsd: z.coerce.number().positive("Amount must be positive").max(10_000_000),
+  method: z.enum(["bank_transfer", "cash", "check", "card", "other"]),
+  reference: z.string().trim().max(120).optional().or(z.literal("")),
+  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Payment date is required"),
+  note: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export async function recordInvoicePayment(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requirePermission("billing:write");
+  const parsed = paymentSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid payment" };
+  }
+  const data = parsed.data;
+
+  const [inv] = await db
+    .select()
+    .from(invoices)
+    .where(eq(invoices.id, data.invoiceId))
+    .limit(1);
+  if (!inv) return { error: "Invoice not found." };
+  if (inv.status === "void") {
+    return { error: "Cannot record a payment on a void invoice." };
+  }
+
+  let autoMarkedPaid = false;
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(invoicePayments).values({
+        invoiceId: data.invoiceId,
+        amountUsd: data.amountUsd.toFixed(2),
+        method: data.method,
+        reference: data.reference || null,
+        paidOn: data.paidOn,
+        note: data.note || null,
+        recordedBy: user.id,
+      });
+
+      const [{ sum }] = await tx
+        .select({
+          sum: sql<string>`coalesce(sum(${invoicePayments.amountUsd}), 0)`,
+        })
+        .from(invoicePayments)
+        .where(eq(invoicePayments.invoiceId, data.invoiceId));
+
+      if (Number(sum) >= Number(inv.totalUsd) - 0.005 && inv.status !== "paid") {
+        await tx
+          .update(invoices)
+          .set({ status: "paid", paidAt: new Date(), updatedAt: new Date() })
+          .where(eq(invoices.id, data.invoiceId));
+        autoMarkedPaid = true;
+      }
+    });
+  } catch (error) {
+    return { error: mapActionError(error) };
+  }
+
+  await recordAudit({
+    actor: user,
+    action: "create",
+    entity: "invoice_payments",
+    entityId: data.invoiceId,
+    newValues: {
+      amountUsd: data.amountUsd.toFixed(2),
+      method: data.method,
+      reference: data.reference || null,
+      paidOn: data.paidOn,
+      autoMarkedPaid,
+    },
+    ipAddress: await clientIp(),
+  });
+
+  revalidatePath("/invoices");
+  revalidatePath(`/invoices/${data.invoiceId}`);
+  return {
+    success: autoMarkedPaid
+      ? "Payment recorded — invoice is now fully paid."
+      : "Partial payment recorded.",
+  };
 }

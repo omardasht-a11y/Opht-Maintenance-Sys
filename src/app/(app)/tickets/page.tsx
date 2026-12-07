@@ -4,6 +4,7 @@ import { LifeBuoy, UserCheck, ExternalLink } from "lucide-react";
 import { db } from "@/db";
 import { clients, tickets, users } from "@/db/schema";
 import { requireStaffUser } from "@/lib/session";
+import { getI18n } from "@/lib/i18n/server";
 import {
   TICKET_PRIORITY_LABELS,
   TICKET_STATUS_LABELS,
@@ -24,7 +25,7 @@ export default async function TicketsPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  await requireStaffUser();
+  const [, { tr }] = await Promise.all([requireStaffUser(), getI18n()]);
   const { page: rawPage } = await searchParams;
   const page = parsePage(rawPage);
 
@@ -58,7 +59,7 @@ export default async function TicketsPage({
         actions={
           <Link href="/portal-users" className={buttonSecondaryClass}>
             <UserCheck className="h-4 w-4 text-[#0F766E]" />
-            Manage portal access
+            {tr("Manage portal access")}
           </Link>
         }
       />
@@ -69,13 +70,13 @@ export default async function TicketsPage({
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-5 py-3 text-start">Number</th>
-                  <th className="px-5 py-3 text-start">Issue</th>
-                  <th className="px-5 py-3 text-start">Client</th>
-                  <th className="px-5 py-3 text-start">Reporter</th>
-                  <th className="px-5 py-3 text-start">Priority</th>
-                  <th className="px-5 py-3 text-start">Status</th>
-                  <th className="px-5 py-3 text-start">Work order</th>
+                  <th className="px-5 py-3 text-start">{tr("Number")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Issue")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Client")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Reporter")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Priority")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Status")}</th>
+                  <th className="px-5 py-3 text-start">{tr("Work order")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -112,11 +113,11 @@ export default async function TicketsPage({
                           href={`/work-orders/${row.workOrderId}`}
                           className="inline-flex items-center gap-1 font-medium text-[#0F766E] hover:underline"
                         >
-                          Open WO
+                          {tr("Open WO")}
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                       ) : (
-                        <span className="text-slate-400">Not converted</span>
+                        <span className="text-slate-400">{tr("Not converted")}</span>
                       )}
                     </td>
                   </tr>

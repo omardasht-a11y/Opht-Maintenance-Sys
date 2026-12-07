@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { clients } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
+import { isUuid } from "@/lib/db-errors";
+import { getI18n } from "@/lib/i18n/server";
+import { FormPageShell } from "@/components/ui/form-page-shell";
 import { ClientForm } from "../../client-form";
 
 export default async function EditClientPage({
@@ -12,23 +15,22 @@ export default async function EditClientPage({
 }) {
   await requirePermission("clients:write");
   const { id } = await params;
+  if (!isUuid(id)) notFound();
 
-  const [client] = await db
-    .select()
-    .from(clients)
-    .where(eq(clients.id, id))
-    .limit(1);
+  const [[client], { t }] = await Promise.all([
+    db.select().from(clients).where(eq(clients.id, id)).limit(1),
+    getI18n(),
+  ]);
 
   if (!client) notFound();
 
   return (
-    <div>
-      <h1 className="text-lg font-semibold text-gray-900">
-        Edit client: {client.name}
-      </h1>
-      <div className="mt-4">
-        <ClientForm client={client} />
-      </div>
-    </div>
+    <FormPageShell
+      backHref="/clients"
+      backLabel={t("nav.clients")}
+      title={`${t("page.clients.edit")}: ${client.name}`}
+    >
+      <ClientForm client={client} />
+    </FormPageShell>
   );
 }
