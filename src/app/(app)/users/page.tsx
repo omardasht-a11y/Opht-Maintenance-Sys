@@ -10,21 +10,24 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import {
   CreateStaffUserForm,
   ResetPasswordInline,
+  StaffPhoneInput,
   StaffRoleSelect,
   ToggleActiveButton,
 } from "./user-forms";
 
 export default async function StaffUsersPage() {
-  const [actor, { tr }] = await Promise.all([
+  const [actor, { locale, tr }] = await Promise.all([
     requirePermission("users:manage"),
     getI18n(),
   ]);
+  const isAr = locale === "ar";
 
   const staff = await db
     .select({
       id: users.id,
       name: users.name,
       email: users.email,
+      phone: users.phone,
       role: users.role,
       active: users.active,
       createdAt: users.createdAt,
@@ -50,6 +53,9 @@ export default async function StaffUsersPage() {
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-3 text-start">{tr("Name")}</th>
                   <th className="px-5 py-3 text-start">{tr("Email")}</th>
+                  <th className="px-5 py-3 text-start">
+                    {isAr ? "واتساب / الهاتف" : "WhatsApp / Phone"}
+                  </th>
                   <th className="px-5 py-3 text-start">{tr("Role")}</th>
                   <th className="px-5 py-3 text-start">{tr("Status")}</th>
                   <th className="px-5 py-3 text-start">{tr("Created")}</th>
@@ -71,6 +77,9 @@ export default async function StaffUsersPage() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">{u.email}</td>
+                    <td className="px-5 py-3.5">
+                      <StaffPhoneInput userId={u.id} currentPhone={u.phone} />
+                    </td>
                     <td className="px-5 py-3.5">
                       <StaffRoleSelect
                         userId={u.id}

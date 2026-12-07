@@ -13,6 +13,7 @@ import {
   Paperclip,
   PenTool,
   ShieldCheck,
+  MessageCircle,
 } from "lucide-react";
 import { db } from "@/db";
 import {
@@ -43,6 +44,7 @@ import {
   WORK_ORDER_PRIORITY_LABELS,
   WORK_ORDER_STATUS_LABELS,
 } from "@/lib/work-orders";
+import { buildWhatsAppWebUrl } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
@@ -90,6 +92,7 @@ export default async function WorkOrderDetailPage({
       siteName: sites.name,
       clientName: clients.name,
       technicianName: users.name,
+      technicianPhone: users.phone,
     })
     .from(workOrders)
     .innerJoin(devices, eq(workOrders.deviceId, devices.id))
@@ -292,14 +295,38 @@ export default async function WorkOrderDetailPage({
               </div>
             }
             actions={
-              <Link
-                href={`/work-orders/${id}/report`}
-                target="_blank"
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-              >
-                <FileText className="h-4 w-4 text-[#0F766E]" />
-                {isAr ? "تقرير الصيانة (PDF)" : "Service report (PDF)"}
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {(() => {
+                  const waMessage = isAr
+                    ? `أمر عمل جديد: ${wo.wo.number}\nالعميل: ${wo.clientName} (${wo.siteName})\nالجهاز: ${wo.manufacturer} ${wo.model}\nالرقم التسلسلي: ${wo.serialNumber}\nالأولوية: ${t(`status.${wo.wo.priority}`, wo.wo.priority)}\nالعطل: ${wo.wo.faultReport}\nالرابط: https://opht-maintenance-sys.vercel.app/work-orders/${id}`
+                    : `New Work Order: ${wo.wo.number}\nClient: ${wo.clientName} (${wo.siteName})\nDevice: ${wo.manufacturer} ${wo.model}\nS/N: ${wo.serialNumber}\nPriority: ${WORK_ORDER_PRIORITY_LABELS[wo.wo.priority]}\nFault: ${wo.wo.faultReport}\nLink: https://opht-maintenance-sys.vercel.app/work-orders/${id}`;
+                  const waHref = buildWhatsAppWebUrl(wo.technicianPhone, waMessage);
+                  if (waHref) {
+                    return (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1EBE5D]"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        {isAr
+                          ? `إشعار ${wo.technicianName ?? "الفني"} (واتساب)`
+                          : `Notify ${wo.technicianName ?? "Engineer"} (WhatsApp)`}
+                      </a>
+                    );
+                  }
+                  return null;
+                })()}
+                <Link
+                  href={`/work-orders/${id}/report`}
+                  target="_blank"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  <FileText className="h-4 w-4 text-[#0F766E]" />
+                  {isAr ? "تقرير الصيانة (PDF)" : "Service report (PDF)"}
+                </Link>
+              </div>
             }
           />
         </div>

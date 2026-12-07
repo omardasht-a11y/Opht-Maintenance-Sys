@@ -5,6 +5,7 @@ import {
   createStaffUser,
   resetStaffPassword,
   toggleStaffActive,
+  updateStaffPhone,
   updateStaffRole,
 } from "./actions";
 import type { ActionState } from "@/lib/form-state";
@@ -25,7 +26,7 @@ export function CreateStaffUserForm() {
       <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
         {isAr ? "إضافة مستخدم للفريق" : "Add staff user"}
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <label
             htmlFor="staff-name"
@@ -54,6 +55,22 @@ export function CreateStaffUserForm() {
             type="email"
             required
             maxLength={255}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="staff-phone"
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+          >
+            {isAr ? "رقم الواتساب (بكود الدولة)" : "WhatsApp / Phone"}
+          </label>
+          <input
+            id="staff-phone"
+            name="phone"
+            type="tel"
+            maxLength={40}
+            placeholder="2010xxxxxxxx"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-[#0B1526]"
           />
         </div>
@@ -144,6 +161,41 @@ export function StaffRoleSelect({
         </option>
         <option value="admin">{isAr ? "مدير النظام" : "Admin"}</option>
       </select>
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        {pending ? "…" : isAr ? "حفظ" : "Save"}
+      </button>
+      {state.error && <span className="text-xs text-rose-600">{state.error}</span>}
+    </form>
+  );
+}
+
+export function StaffPhoneInput({
+  userId,
+  currentPhone,
+}: {
+  userId: string;
+  currentPhone: string | null;
+}) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
+  const [state, action, pending] = useActionState(updateStaffPhone, INITIAL);
+
+  return (
+    <form action={action} className="flex items-center gap-1.5">
+      <input type="hidden" name="userId" value={userId} />
+      <input
+        name="phone"
+        type="tel"
+        defaultValue={currentPhone ?? ""}
+        placeholder="2010xxxxxxxx"
+        maxLength={40}
+        aria-label={isAr ? "رقم الواتساب" : "WhatsApp phone"}
+        className="w-32 rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-[#0B1526]"
+      />
       <button
         type="submit"
         disabled={pending}

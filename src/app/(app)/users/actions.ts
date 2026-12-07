@@ -23,6 +23,7 @@ const STAFF_ROLES = ["admin", "service_manager", "technician"] as const;
 const createStaffSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("A valid email is required").max(255),
+  phone: z.string().trim().max(40).optional().or(z.literal("")),
   password: z
     .string()
     .min(12, "Staff passwords must be at least 12 characters")
@@ -40,7 +41,7 @@ export async function createStaffUser(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { name, email, password, role } = parsed.data;
+  const { name, email, phone, password, role } = parsed.data;
   const normalizedEmail = email.toLowerCase();
 
   const passwordHash = await bcrypt.hash(password, 12);
@@ -52,6 +53,7 @@ export async function createStaffUser(
       .values({
         name,
         email: normalizedEmail,
+        phone: phone || null,
         passwordHash,
         role,
         active: true,
@@ -257,4 +259,37 @@ export async function resetStaffPassword(
 
   revalidatePath("/users");
   return { success: "Password updated." };
+}
+
+const updatePhoneSchema = z.object({
+  userId: z.string().uuid(),
+  phone: z.string().trim().max(40).optional().or(z.literal("")),
+});
+
+export async function updateStaffPhone(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const actor = await requirePermission("users:manage");
+  const parsed = updatePhoneSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { userId, phone } = parsed.data;
+  await db
+    .update(users)
+    .set({ phone: phone || null, updatedAt: new Date() })
+    .where(and(eq(users.id, userId), ne(users.role, "client")));
+
+  await recordAudit({
+    actor,
+    action: "update",
+    entity: "users",
+    entityId: userId,
+    newValues: { phone: phone || null },
+    ipAddress: await clientIp(),
+  });
+
+  revalidatePath("/users");
+  return { success: "Phone updated." };
 }

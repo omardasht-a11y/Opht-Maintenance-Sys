@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
-import { ArrowLeft, Paperclip, LifeBuoy } from "lucide-react";
+import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
+import { ArrowLeft, Paperclip, LifeBuoy, MessageCircle } from "lucide-react";
 import { db } from "@/db";
 import {
   attachments,
@@ -17,6 +17,7 @@ import { requireStaffUser } from "@/lib/session";
 import { isUuid } from "@/lib/db-errors";
 import { getI18n } from "@/lib/i18n/server";
 import { TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS } from "@/lib/tickets";
+import { buildWhatsAppWebUrl } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { StatusBadge, statusTone } from "@/components/ui/status-badge";
@@ -63,7 +64,7 @@ export default async function TicketDetailPage({
     .limit(1);
   if (!ticket) notFound();
 
-  const [events, photos, deviceOptions] = await Promise.all([
+  const [events, photos, deviceOptions, staffWithPhone] = await Promise.all([
     db
       .select({
         id: ticketEvents.id,
@@ -104,6 +105,17 @@ export default async function TicketDetailPage({
       .innerJoin(tickets, eq(sites.clientId, tickets.clientId))
       .where(eq(tickets.id, ticket.id))
       .orderBy(devices.serialNumber),
+    db
+      .select({ id: users.id, name: users.name, phone: users.phone })
+      .from(users)
+      .where(
+        and(
+          ne(users.role, "client"),
+          eq(users.active, true),
+          isNotNull(users.phone),
+        ),
+      )
+      .orderBy(asc(users.name)),
   ]);
 
   return (
@@ -272,7 +284,43 @@ export default async function TicketDetailPage({
           </Card>
         </div>
 
-        <div>
+        <div className="space-y-5">
+          {staffWithPhone.length > 0 && (
+            <Card className="p-5">
+              <div className="mb-2.5 flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-[#25D366]" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "إشعار مهندس عبر واتساب" : "Notify engineer via WhatsApp"}
+                </h2>
+              </div>
+              <p className="mb-3 text-xs text-slate-500">
+                {isAr
+                  ? "افتح محادثة واتساب ويب برسالة جاهزة لتفاصيل البلاغ واضغط إرسال."
+                  : "Opens WhatsApp Web with pre-filled ticket details ready to send."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {staffWithPhone.map((s) => {
+                  const msg = isAr
+                    ? `تذكرة عطل جديدة: ${ticket.number}\nالعميل: ${ticket.clientName}${ticket.siteName ? ` (${ticket.siteName})` : ""}\nالجهاز: ${ticket.deviceSerial ? `${ticket.deviceManufacturer} ${ticket.deviceModel} — S/N ${ticket.deviceSerial}` : "غير محدد"}\nالعنوان: ${ticket.title}\nالتفاصيل: ${ticket.description}\nالرابط: https://opht-maintenance-sys.vercel.app/tickets/${ticket.id}`
+                    : `New Support Ticket: ${ticket.number}\nClient: ${ticket.clientName}${ticket.siteName ? ` (${ticket.siteName})` : ""}\nDevice: ${ticket.deviceSerial ? `${ticket.deviceManufacturer} ${ticket.deviceModel} — S/N ${ticket.deviceSerial}` : "Unspecified"}\nTitle: ${ticket.title}\nDetails: ${ticket.description}\nLink: https://opht-maintenance-sys.vercel.app/tickets/${ticket.id}`;
+                  const href = buildWhatsAppWebUrl(s.phone, msg);
+                  if (!href) return null;
+                  return (
+                    <a
+                      key={s.id}
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1EBE5D]"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      {s.name}
+                    </a>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
           <Card className="p-5">
             <TicketActions
               ticketId={ticket.id}

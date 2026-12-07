@@ -29,6 +29,7 @@ import {
   pmTemplates,
   referenceStandards,
   sites,
+  workOrderParts,
   workOrders,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/session";
@@ -81,7 +82,8 @@ export default async function DeviceDetailPage({
 
   if (!device) notFound();
 
-  const [woRows, calRows, pmRows, contractRows, bomRows] = await Promise.all([
+  const [woRows, calRows, pmRows, contractRows, bomRows, replacedParts] =
+    await Promise.all([
     db
       .select({
         id: workOrders.id,
@@ -155,10 +157,62 @@ export default async function DeviceDetailPage({
       .innerJoin(parts, eq(deviceModelParts.partId, parts.id))
       .where(eq(deviceModelParts.modelId, device.model.id))
       .orderBy(asc(parts.name)),
+    db
+      .select({
+        id: workOrderParts.id,
+        partName: workOrderParts.partName,
+        quantity: workOrderParts.quantity,
+        unitCostUsd: workOrderParts.unitCostUsd,
+        createdAt: workOrderParts.createdAt,
+        workOrderId: workOrders.id,
+        workOrderNumber: workOrders.number,
+      })
+      .from(workOrderParts)
+      .innerJoin(workOrders, eq(workOrderParts.workOrderId, workOrders.id))
+      .where(eq(workOrders.deviceId, id))
+      .orderBy(desc(workOrderParts.createdAt))
+      .limit(50),
   ]);
 
   const d = device.device;
   const m = device.model;
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  let warrantyBadge: {
+    label: string;
+    tone: "success" | "warning" | "danger" | "neutral";
+  } | null = null;
+  if (d.warrantyUntil) {
+    const diffDays = Math.round(
+      (new Date(`${d.warrantyUntil}T00:00:00Z`).getTime() -
+        new Date(`${todayIso}T00:00:00Z`).getTime()) /
+        (1000 * 60 * 60 * 24),
+    );
+    if (diffDays < 0) {
+      warrantyBadge = {
+        label: isAr ? "منتهي الضمان" : "Warranty expired",
+        tone: "danger",
+      };
+    } else if (diffDays <= 60) {
+      warrantyBadge = {
+        label: isAr
+          ? `الضمان ينتهي خلال ${diffDays} يوم`
+          : `Warranty expires in ${diffDays}d`,
+        tone: "warning",
+      };
+    } else {
+      warrantyBadge = {
+        label: isAr
+          ? `تحت الضمان حتى ${d.warrantyUntil}`
+          : `Under warranty until ${d.warrantyUntil}`,
+        tone: "success",
+      };
+    }
+  }
+  const replacedPartsTotal = replacedParts.reduce(
+    (s, p) => s + Number(p.unitCostUsd) * p.quantity,
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -189,6 +243,13 @@ export default async function DeviceDetailPage({
                   <StatusBadge
                     label={DEVICE_RISK_CLASS_LABELS[d.riskClass]}
                     tone="info"
+                    dot={false}
+                  />
+                )}
+                {warrantyBadge && (
+                  <StatusBadge
+                    label={warrantyBadge.label}
+                    tone={warrantyBadge.tone}
                     dot={false}
                   />
                 )}
@@ -600,6 +661,82 @@ export default async function DeviceDetailPage({
           )}
         </Card>
       </div>
+
+      {/* Replaced Spare Parts History */}
+      <Card>
+        <CardHeader
+          title={
+            isAr
+              ? `سجل قطع الغيار المستبدلة على هذا الجهاز (${replacedParts.length})`
+              : `Replaced spare parts history (${replacedParts.length})`
+          }
+          description={
+            replacedParts.length > 0
+              ? isAr
+                ? `إجمالي تكلفة القطع المستبدلة: ${replacedPartsTotal.toFixed(2)} دولار`
+                : `Total replaced parts cost: ${replacedPartsTotal.toFixed(2)} USD`
+              : undefined
+          }
+        />
+        {replacedParts.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-slate-500">
+            {isAr
+              ? "لم يتم استبدال أي قطع غيار على هذا الجهاز حتى الآن."
+              : "No spare parts have been replaced on this device yet."}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-2.5 text-start">
+                    {isAr ? "التاريخ" : "Date"}
+                  </th>
+                  <th className="px-5 py-2.5 text-start">
+                    {isAr ? "أمر العمل" : "Work order"}
+                  </th>
+                  <th className="px-5 py-2.5 text-start">
+                    {isAr ? "قطعة الغيار" : "Part"}
+                  </th>
+                  <th className="px-5 py-2.5 text-end">
+                    {isAr ? "الكمية" : "Qty"}
+                  </th>
+                  <th className="px-5 py-2.5 text-end">
+                    {isAr ? "التكلفة" : "Cost"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {replacedParts.map((p) => (
+                  <tr key={p.id} className="transition hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-slate-500">
+                      {p.createdAt.toISOString().slice(0, 10)}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3">
+                      <Link
+                        href={`/work-orders/${p.workOrderId}`}
+                        className="font-mono text-xs font-semibold text-[#0F766E] hover:underline"
+                      >
+                        {p.workOrderNumber}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3 font-medium text-slate-900">
+                      {p.partName}
+                    </td>
+                    <td className="px-5 py-3 text-end font-mono text-xs text-slate-700">
+                      {p.quantity}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-end font-mono text-xs font-semibold text-slate-900">
+                      {(Number(p.unitCostUsd) * p.quantity).toFixed(2)}{" "}
+                      {isAr ? "دولار" : "USD"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

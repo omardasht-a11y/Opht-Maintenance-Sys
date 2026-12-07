@@ -3,6 +3,8 @@ import { db } from "@/db";
 import {
   calibrationRecords,
   clients,
+  contractDevices,
+  contracts,
   deviceModels,
   devices,
   invoices,
@@ -588,10 +590,18 @@ export async function buildReport(
       if (u) techLabel = `${u.name} (${u.email})`;
     }
 
-    const [woRows, woEventRows, calRows, ticketEventRows, stockRows] =
-      await Promise.all([
+    const [
+      woRows,
+      woEventRows,
+      calRows,
+      ticketEventRows,
+      stockRows,
+      activeContractSlaRows,
+    ] = await Promise.all([
         db
           .select({
+            id: workOrders.id,
+            deviceId: workOrders.deviceId,
             number: workOrders.number,
             type: workOrders.type,
             priority: workOrders.priority,
@@ -622,6 +632,7 @@ export async function buildReport(
           .limit(200),
         db
           .select({
+            workOrderId: workOrderEvents.workOrderId,
             createdAt: workOrderEvents.createdAt,
             eventType: workOrderEvents.eventType,
             fromStatus: workOrderEvents.fromStatus,
@@ -727,7 +738,55 @@ export async function buildReport(
           )
           .orderBy(desc(stockMovements.createdAt))
           .limit(200),
+        db
+          .select({
+            deviceId: contractDevices.deviceId,
+            slaResponseHours: contracts.slaResponseHours,
+            slaResolutionHours: contracts.slaResolutionHours,
+          })
+          .from(contractDevices)
+          .innerJoin(contracts, eq(contractDevices.contractId, contracts.id))
+          .where(eq(contracts.status, "active")),
       ]);
+
+    const slaByDevice = new Map<
+      string,
+      { responseHours: number; resolutionHours: number }
+    >();
+    for (const row of activeContractSlaRows) {
+      if (!slaByDevice.has(row.deviceId)) {
+        slaByDevice.set(row.deviceId, {
+          responseHours: row.slaResponseHours,
+          resolutionHours: row.slaResolutionHours,
+        });
+      }
+    }
+
+    const firstEventByWo = new Map<string, Date>();
+    for (const ev of woEventRows) {
+      const existing = firstEventByWo.get(ev.workOrderId);
+      if (!existing || ev.createdAt < existing) {
+        firstEventByWo.set(ev.workOrderId, ev.createdAt);
+      }
+    }
+
+    const responseHoursList: number[] = [];
+    for (const w of woRows) {
+      const firstEv = firstEventByWo.get(w.id);
+      if (firstEv) {
+        responseHoursList.push(
+          Math.max(0, firstEv.getTime() - w.openedAt.getTime()) /
+            (1000 * 60 * 60),
+        );
+      }
+    }
+    const avgResponseHrs =
+      responseHoursList.length > 0
+        ? (
+            responseHoursList.reduce((a, b) => a + b, 0) /
+            responseHoursList.length
+          ).toFixed(1)
+        : "—";
 
     const completedWos = woRows.filter(
       (w) =>
@@ -739,13 +798,23 @@ export async function buildReport(
       woRows.length > 0
         ? Math.round((completedWos.length / woRows.length) * 100)
         : 0;
-    const mttrHoursList = completedWos
-      .filter((w) => w.closedAt)
-      .map(
-        (w) =>
-          Math.max(0, w.closedAt!.getTime() - w.openedAt.getTime()) /
-          (1000 * 60 * 60),
-      );
+    const closedWithTime = completedWos.filter((w) => w.closedAt);
+    const mttrHoursList = closedWithTime.map(
+      (w) =>
+        Math.max(0, w.closedAt!.getTime() - w.openedAt.getTime()) /
+        (1000 * 60 * 60),
+    );
+    const slaMetCount = closedWithTime.filter((w) => {
+      const targetHrs = slaByDevice.get(w.deviceId)?.resolutionHours ?? 72;
+      const elapsedHrs =
+        Math.max(0, w.closedAt!.getTime() - w.openedAt.getTime()) /
+        (1000 * 60 * 60);
+      return elapsedHrs <= targetHrs;
+    }).length;
+    const slaComplianceLabel =
+      closedWithTime.length > 0
+        ? `${Math.round((slaMetCount / closedWithTime.length) * 100)}% (${slaMetCount}/${closedWithTime.length})`
+        : "—";
     const mttrAvg =
       mttrHoursList.length > 0
         ? (
@@ -853,20 +922,25 @@ export async function buildReport(
           value: `${completedWos.length} / ${woRows.length} (${completionPct}%)`,
         },
         {
-          label: isAr ? "ساعات العمل المسجلة" : "Logged Labor",
-          value: laborLabel,
+          label: isAr ? "سرعة الرد الأولى" : "Avg First Response",
+          value:
+            avgResponseHrs === "—"
+              ? "—"
+              : isAr
+                ? `${avgResponseHrs} س`
+                : `${avgResponseHrs}h`,
+        },
+        {
+          label: isAr ? "الالتزام بالـ SLA" : "SLA Compliance",
+          value: slaComplianceLabel,
         },
         {
           label: isAr ? "متوسط زمن الإصلاح (MTTR)" : "MTTR",
           value: mttrAvg === "—" ? "—" : isAr ? `${mttrAvg} س` : `${mttrAvg}h`,
         },
         {
-          label: isAr ? "المعايرات (ناجح / الكل)" : "Calibrations (Pass/Total)",
-          value: `${calPass} / ${calRows.length}`,
-        },
-        {
-          label: isAr ? "أنشطة التذاكر والمخزون" : "Tickets / Stock Acts",
-          value: `${ticketEventRows.length} / ${stockRows.length}`,
+          label: isAr ? "ساعات العمل / المعايرات" : "Labor / Calibrations",
+          value: `${laborLabel} · ${calPass}/${calRows.length}`,
         },
       ],
       columns: [
