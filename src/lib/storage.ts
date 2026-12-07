@@ -24,12 +24,44 @@ import { DomainError, safeDispositionFilename } from "@/lib/db-errors";
  */
 
 function envConfig() {
+  // Primary: Backblaze B2 env vars when explicitly configured.
+  if (
+    process.env.B2_KEY_ID &&
+    process.env.B2_APP_KEY &&
+    process.env.B2_BUCKET &&
+    process.env.B2_ENDPOINT
+  ) {
+    return {
+      accessKeyId: process.env.B2_KEY_ID,
+      secretAccessKey: process.env.B2_APP_KEY,
+      bucket: process.env.B2_BUCKET,
+      endpoint: process.env.B2_ENDPOINT,
+      region: process.env.B2_REGION ?? "us-east-1",
+      forcePathStyle: false,
+    };
+  }
+  // Secondary: Neon / AWS S3-compatible object storage (provisioned on Vercel).
+  if (
+    process.env.AWS_ACCESS_KEY_ID &&
+    process.env.AWS_SECRET_ACCESS_KEY &&
+    process.env.AWS_ENDPOINT_URL_S3
+  ) {
+    return {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      bucket: process.env.S3_BUCKET || "opht-media",
+      endpoint: process.env.AWS_ENDPOINT_URL_S3,
+      region: process.env.AWS_REGION ?? "us-east-1",
+      forcePathStyle: true,
+    };
+  }
   return {
-    accessKeyId: process.env.B2_KEY_ID,
-    secretAccessKey: process.env.B2_APP_KEY,
-    bucket: process.env.B2_BUCKET,
-    endpoint: process.env.B2_ENDPOINT,
-    region: process.env.B2_REGION ?? "us-east-1",
+    accessKeyId: undefined,
+    secretAccessKey: undefined,
+    bucket: undefined,
+    endpoint: undefined,
+    region: "us-east-1",
+    forcePathStyle: false,
   };
 }
 
@@ -111,6 +143,7 @@ function s3(): { client: S3Client; bucket: string } {
     client = new S3Client({
       region: cfg.region,
       endpoint: cfg.endpoint,
+      forcePathStyle: cfg.forcePathStyle,
       credentials: {
         accessKeyId: cfg.accessKeyId,
         secretAccessKey: cfg.secretAccessKey,
