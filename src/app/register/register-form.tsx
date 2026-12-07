@@ -14,7 +14,17 @@ import {
 } from "@/lib/form-state";
 import { useLocale } from "@/lib/i18n/client";
 
-export function RegisterForm({ invite }: { invite: string }) {
+export function RegisterForm({
+  invite,
+  inviteClientName,
+  inviteEmail,
+  inviteError,
+}: {
+  invite: string;
+  inviteClientName?: string | null;
+  inviteEmail?: string | null;
+  inviteError?: string | null;
+}) {
   const { locale, t } = useLocale();
   const isAr = locale === "ar";
   const [showPassword, setShowPassword] = useState(false);
@@ -49,11 +59,12 @@ export function RegisterForm({ invite }: { invite: string }) {
       }
     >
       <form action={action} className="space-y-4">
-        {invite && (
+        {inviteError && <AlertBanner tone="error">{inviteError}</AlertBanner>}
+        {invite && !inviteError && (
           <AlertBanner tone="info">
             {isAr
-              ? "تم التعرف على الدعوة — سيتم ربط حسابك وتفعيله تلقائياً فور التسجيل."
-              : "Invitation detected — your account will be linked and activated upon registration."}
+              ? `تم التعرف على الدعوة${inviteClientName ? ` (${inviteClientName})` : ""} — سيتم ربط حسابك وتفعيله تلقائياً فور التسجيل.`
+              : `Invitation detected${inviteClientName ? ` (${inviteClientName})` : ""} — your account will be linked and activated upon registration.`}
           </AlertBanner>
         )}
 
@@ -82,6 +93,8 @@ export function RegisterForm({ invite }: { invite: string }) {
             name="email"
             type="email"
             required
+            defaultValue={inviteEmail ?? ""}
+            readOnly={Boolean(inviteEmail)}
             autoComplete="email"
             placeholder="name@hospital.org"
             className={inputClass}

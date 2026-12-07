@@ -9,7 +9,16 @@ import { db } from "@/db";
 import { portalInvites, users } from "@/db/schema";
 import { recordAudit, scrub } from "@/db/audit";
 import { requirePermission } from "@/lib/session";
+import { sendEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/form-state";
+
+function resolveAppBaseUrl(): string {
+  const configured = process.env.AUTH_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, "");
+  }
+  return "https://opht-maintenance-sys.vercel.app";
+}
 
 async function clientIp(): Promise<string | null> {
   return (
@@ -117,9 +126,29 @@ export async function createPortalInvite(
     ipAddress: await clientIp(),
   });
 
+  const inviteUrl = `${resolveAppBaseUrl()}/register?invite=${token}`;
+
+  if (parsed.data.email) {
+    await sendEmail({
+      to: parsed.data.email,
+      subject: "Client Portal Invitation — دعوة لبوابة العملاء",
+      text: [
+        "You have been invited to join the Opht Maintenance Sys Client Portal.",
+        `Complete your registration here (valid for ${parsed.data.expires_in_days} days):`,
+        inviteUrl,
+        "",
+        "----------------------------------------",
+        "",
+        "تمت دعوتك للانضمام إلى بوابة عملاء نظام صيانة أجهزة العيون.",
+        `أكمل التسجيل عبر الرابط التالي (صالح لمدة ${parsed.data.expires_in_days} يوم):`,
+        inviteUrl,
+      ].join("\n"),
+    });
+  }
+
   revalidatePath("/portal-users");
   return {
-    success: `Invite created: /register?invite=${token} (valid for ${parsed.data.expires_in_days} days)`,
+    success: `Invite created: ${inviteUrl} (valid for ${parsed.data.expires_in_days} days)`,
   };
 }
 

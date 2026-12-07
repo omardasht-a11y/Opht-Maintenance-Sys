@@ -7,7 +7,20 @@ import { getI18n } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ApproveButton, InviteForm, RevokeButton } from "./portal-user-forms";
+import {
+  ApproveButton,
+  CopyInviteButton,
+  InviteForm,
+  RevokeButton,
+} from "./portal-user-forms";
+
+function resolveAppBaseUrl(): string {
+  const configured = process.env.AUTH_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured.replace(/\/+$/, "");
+  }
+  return "https://opht-maintenance-sys.vercel.app";
+}
 
 export default async function PortalUsersPage() {
   await requirePermission("users:manage");
@@ -257,7 +270,14 @@ export default async function PortalUsersPage() {
                           />
                         </td>
                         <td className="px-4 py-3 text-end">
-                          {!used && !expired && <RevokeButton inviteId={i.id} />}
+                          {!used && !expired && (
+                            <div className="inline-flex items-center gap-2">
+                              <CopyInviteButton
+                                inviteUrl={`${resolveAppBaseUrl()}/register?invite=${i.token}`}
+                              />
+                              <RevokeButton inviteId={i.id} />
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

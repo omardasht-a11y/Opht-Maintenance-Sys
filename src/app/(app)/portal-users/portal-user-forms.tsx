@@ -54,6 +54,32 @@ export function ApproveButton({
   );
 }
 
+export function CopyInviteButton({ inviteUrl }: { inviteUrl: string }) {
+  const { locale } = useLocale();
+  const isAr = locale === "ar";
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(inviteUrl);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }}
+      className={buttonSecondaryClass}
+    >
+      {copied
+        ? isAr
+          ? "تم النسخ ✓"
+          : "Copied ✓"
+        : isAr
+          ? "نسخ الرابط"
+          : "Copy link"}
+    </button>
+  );
+}
+
 export function RevokeButton({ inviteId }: { inviteId: string }) {
   const { locale } = useLocale();
   const isAr = locale === "ar";
