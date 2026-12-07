@@ -305,7 +305,7 @@ export default async function DashboardPage() {
           }
           href="/work-orders"
           icon={<Wrench className="h-4 w-4" />}
-          tone="default"
+          tone="info"
         />
         <StatCard
           label={isAr ? "أولوية عالية / عاجلة" : "High / urgent priority"}
@@ -317,7 +317,7 @@ export default async function DashboardPage() {
           }
           href="/work-orders?priority=urgent"
           icon={<AlertTriangle className="h-4 w-4" />}
-          tone={urgentWo.n > 0 ? "danger" : "default"}
+          tone={urgentWo.n > 0 ? "danger" : "warn"}
         />
         <StatCard
           label={isAr ? "معيّنة لي" : "Assigned to me"}
@@ -337,7 +337,7 @@ export default async function DashboardPage() {
           }
           href="/pm"
           icon={<CalendarClock className="h-4 w-4" />}
-          tone={overduePm.n > 0 ? "warn" : "default"}
+          tone={overduePm.n > 0 ? "warn" : "indigo"}
         />
       </section>
 
@@ -369,7 +369,7 @@ export default async function DashboardPage() {
           }
           href="/reference-standards"
           icon={<Award className="h-4 w-4" />}
-          tone={expiringStandards.n > 0 ? "warn" : "default"}
+          tone={expiringStandards.n > 0 ? "warn" : "indigo"}
         />
         <StatCard
           label={t("dashboard.lowStockParts")}
@@ -377,7 +377,7 @@ export default async function DashboardPage() {
           sublabel={isAr ? "تنبيهات حد إعادة الطلب" : "Reorder point alerts"}
           href="/parts"
           icon={<Package className="h-4 w-4" />}
-          tone={lowStock > 0 ? "warn" : "default"}
+          tone={lowStock > 0 ? "warn" : "emerald"}
         />
         <StatCard
           label={t("dashboard.openTickets")}
@@ -389,7 +389,7 @@ export default async function DashboardPage() {
           }
           href="/tickets"
           icon={<LifeBuoy className="h-4 w-4" />}
-          tone={openTickets.n > 0 ? "teal" : "default"}
+          tone={openTickets.n > 0 ? "teal" : "info"}
         />
       </section>
 
@@ -407,7 +407,7 @@ export default async function DashboardPage() {
                 }
                 href="/invoices"
                 icon={<Receipt className="h-4 w-4" />}
-                tone="default"
+                tone="emerald"
               />
               <StatCard
                 label={t("dashboard.overdueInvoices")}
@@ -415,7 +415,7 @@ export default async function DashboardPage() {
                 sublabel={isAr ? "تجاوزت تاريخ الاستحقاق" : "Past due date"}
                 href="/invoices"
                 icon={<Clock className="h-4 w-4" />}
-                tone={unpaidRow.overdue > 0 ? "danger" : "default"}
+                tone={unpaidRow.overdue > 0 ? "danger" : "warn"}
               />
             </>
           )}
@@ -434,7 +434,7 @@ export default async function DashboardPage() {
               }
               href="/portal-users"
               icon={<ShieldAlert className="h-4 w-4" />}
-              tone={pendingPortal.n > 0 ? "warn" : "default"}
+              tone={pendingPortal.n > 0 ? "warn" : "indigo"}
             />
           )}
         </section>

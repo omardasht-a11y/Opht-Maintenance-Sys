@@ -10,7 +10,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-xl border border-slate-200/90 bg-white shadow-2xs ${className}`}
+      className={`rounded-xl border border-slate-300/75 bg-white shadow-[0_1px_3px_rgba(11,37,69,0.06),0_1px_2px_rgba(11,37,69,0.04)] dark:border-slate-800 dark:bg-[#0F1B2D] ${className}`}
     >
       {children}
     </div>
@@ -27,13 +27,13 @@ export function CardHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-slate-800">
       <div>
         <h2 className="text-sm font-semibold text-slate-900">
           <TranslatedText text={title} />
         </h2>
         {description && (
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-600">
             <TranslatedText text={description} />
           </p>
         )}

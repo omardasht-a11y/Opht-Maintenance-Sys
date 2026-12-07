@@ -3,20 +3,20 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f6f8fa;
+  --bg-canvas: #e8eef5;
   --surface: #ffffff;
-  --surface-subtle: #f8fafc;
-  --ink: #0f172a;
-  --ink-muted: #475569;
-  --ink-subtle: #64748b;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --surface-subtle: #f1f5f9;
+  --ink: #0b192c;
+  --ink-muted: #334155;
+  --ink-subtle: #475569;
+  --border-hairline: #cbd5e1;
+  --border-strong: #94a3b8;
   --brand-navy: #0b2545;
   --brand-navy-hover: #13315c;
   --brand-navy-soft: #1b3b66;
   --accent-teal: #0f766e;
-  --accent-teal-soft: #f0fdfa;
-  --accent-teal-border: #99f6e4;
+  --accent-teal-soft: #e6f7f5;
+  --accent-teal-border: #5eead4;
 }
 
 html.dark {
@@ -190,13 +190,27 @@ html.dark .ring-emerald-200\/80 {
 html.dark .bg-sky-50 {
   background-color: rgba(14, 165, 233, 0.15) !important;
 }
-html.dark .text-sky-800 {
+html.dark .text-sky-800,
+html.dark .text-sky-700 {
   color: #7dd3fc !important;
 }
 html.dark .border-sky-200,
 html.dark .ring-sky-200\/80 {
   border-color: rgba(14, 165, 233, 0.35) !important;
   --tw-ring-color: rgba(14, 165, 233, 0.35) !important;
+}
+
+html.dark .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+html.dark .text-indigo-800,
+html.dark .text-indigo-700 {
+  color: #a5b4fc !important;
+}
+html.dark .border-indigo-200,
+html.dark .ring-indigo-200\/80 {
+  border-color: rgba(99, 102, 241, 0.35) !important;
+  --tw-ring-color: rgba(99, 102, 241, 0.35) !important;
 }
 
 html.dark .bg-amber-50 {
@@ -207,7 +221,8 @@ html.dark .text-amber-700 {
   color: #fcd34d !important;
 }
 html.dark .border-amber-200,
-html.dark .ring-amber-200\/80 {
+html.dark .ring-amber-200\/80,
+html.dark .ring-amber-200\/90 {
   border-color: rgba(245, 158, 11, 0.35) !important;
   --tw-ring-color: rgba(245, 158, 11, 0.35) !important;
 }
@@ -221,11 +236,15 @@ html.dark .text-rose-600 {
   color: #fda4af !important;
 }
 html.dark .border-rose-200,
-html.dark .ring-rose-200\/80 {
+html.dark .ring-rose-200\/80,
+html.dark .ring-rose-200\/90 {
   border-color: rgba(244, 63, 94, 0.35) !important;
   --tw-ring-color: rgba(244, 63, 94, 0.35) !important;
 }
 
+html.dark .text-slate-950 {
+  color: #f8fafc !important;
+}
 html.dark .ring-slate-200\/80 {
   --tw-ring-color: #334155 !important;
 }
