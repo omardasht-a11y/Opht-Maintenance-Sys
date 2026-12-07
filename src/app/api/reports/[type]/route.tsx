@@ -273,6 +273,13 @@ export async function GET(
   if (type === "billing" && !can(session.user.role, "billing:read")) {
     return new Response("Forbidden", { status: 403 });
   }
+  if (
+    type === "technician-activity" &&
+    session.user.role !== "admin" &&
+    session.user.role !== "service_manager"
+  ) {
+    return new Response("Forbidden", { status: 403 });
+  }
   if (!can(session.user.role, "devices:read")) {
     return new Response("Forbidden", { status: 403 });
   }
@@ -281,10 +288,18 @@ export async function GET(
   const format = url.searchParams.get("format") === "csv" ? "csv" : "pdf";
   const fromParam = url.searchParams.get("from");
   const toParam = url.searchParams.get("to");
+  const technicianIdParam = url.searchParams.get("technicianId");
   const locale = await getLocale();
   const today = todayIso();
 
-  const report = await buildReport(type, today, locale, fromParam, toParam);
+  const report = await buildReport(
+    type,
+    today,
+    locale,
+    fromParam,
+    toParam,
+    technicianIdParam,
+  );
   if (!report) {
     return new Response("Report not found", { status: 404 });
   }

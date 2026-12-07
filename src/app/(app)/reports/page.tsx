@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { asc, inArray } from "drizzle-orm";
 import {
   FileText,
   FileSpreadsheet,
@@ -9,9 +10,13 @@ import {
   Receipt,
   ClipboardList,
   Filter,
+  UserCheck,
 } from "lucide-react";
+import { db } from "@/db";
+import { users } from "@/db/schema";
 import { requireStaffUser } from "@/lib/session";
 import { can } from "@/lib/rbac";
+import { isUuid } from "@/lib/db-errors";
 import { getI18n } from "@/lib/i18n/server";
 import { todayIso } from "@/lib/pm";
 import {
@@ -36,6 +41,7 @@ export default async function ReportsPage({
     range?: string;
     from?: string;
     to?: string;
+    technicianId?: string;
   }>;
 }) {
   const [user, params, { locale, tr }] = await Promise.all([
@@ -45,6 +51,8 @@ export default async function ReportsPage({
   ]);
   const isAr = locale === "ar";
   const showBilling = can(user.role, "billing:read");
+  const canManageTeam =
+    user.role === "admin" || user.role === "service_manager";
   const today = todayIso();
 
   const allReportDefs: {
@@ -127,6 +135,18 @@ export default async function ReportsPage({
         : "Collected revenue, outstanding receivables, and overdue invoices.",
       visible: showBilling,
     },
+    {
+      id: "technician-activity",
+      icon: UserCheck,
+      title: isAr
+        ? "تقرير نشاط وأداء الفنيين الشامل"
+        : "Technician Activity & Performance Report",
+      shortLabel: isAr ? "أداء ونشاط الفنيين" : "Technician Activity",
+      description: isAr
+        ? "تقرير كامل لكل فني: أوامر العمل، ساعات العمل، MTTR، المعايرات، التذاكر، وحركات المخزون خلال أي فترة."
+        : "Full per-technician scorecard: WOs, logged labor, MTTR, calibrations, ticket actions & stock movements.",
+      visible: canManageTeam,
+    },
   ];
   const reportDefs = allReportDefs.filter((r) => r.visible);
 
@@ -159,9 +179,34 @@ export default async function ReportsPage({
     toDate = today;
   }
 
-  const report = await buildReport(activeType, today, locale, fromDate, toDate);
+  const selectedTechId =
+    activeType === "technician-activity" &&
+    params.technicianId &&
+    isUuid(params.technicianId)
+      ? params.technicianId
+      : "";
+
+  const [report, staffOptions] = await Promise.all([
+    buildReport(
+      activeType,
+      today,
+      locale,
+      fromDate,
+      toDate,
+      selectedTechId || null,
+    ),
+    activeType === "technician-activity" && canManageTeam
+      ? db
+          .select({ id: users.id, name: users.name, role: users.role })
+          .from(users)
+          .where(inArray(users.role, ["technician", "service_manager", "admin"]))
+          .orderBy(asc(users.name))
+      : Promise.resolve([]),
+  ]);
+
+  const techQs = selectedTechId ? `&technicianId=${selectedTechId}` : "";
   const rangeQs =
-    fromDate && toDate ? `&from=${fromDate}&to=${toDate}` : "";
+    (fromDate && toDate ? `&from=${fromDate}&to=${toDate}` : "") + techQs;
 
   return (
     <div className="space-y-6">
@@ -252,7 +297,7 @@ export default async function ReportsPage({
                 ].map((preset) => (
                   <Link
                     key={preset.key}
-                    href={`/reports?type=${activeType}${preset.key !== "all" ? `&range=${preset.key}` : ""}`}
+                    href={`/reports?type=${activeType}${preset.key !== "all" ? `&range=${preset.key}` : ""}${techQs}`}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       activeRange === preset.key
                         ? "bg-[#0B2545] text-white"
@@ -266,6 +311,31 @@ export default async function ReportsPage({
 
               <form action="/reports" className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="type" value={activeType} />
+                {activeType === "technician-activity" && staffOptions.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="rep-tech"
+                      className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
+                    >
+                      {isAr ? "الفني / المهندس" : "Technician"}
+                    </label>
+                    <select
+                      id="rep-tech"
+                      name="technicianId"
+                      defaultValue={selectedTechId}
+                      className="mt-0.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">
+                        {isAr ? "جميع الفنيين (الفريق بالكامل)" : "All technicians (Team)"}
+                      </option>
+                      {staffOptions.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label
                     htmlFor="rep-from"
@@ -309,7 +379,7 @@ export default async function ReportsPage({
 
           {/* KPI Summary Strip */}
           {report.summary.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-3 lg:grid-cols-5">
               {report.summary.map((s) => (
                 <div
                   key={s.label}

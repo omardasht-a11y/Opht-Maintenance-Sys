@@ -12,10 +12,15 @@ import {
   pmTemplates,
   referenceStandards,
   sites,
+  stockLocations,
+  stockMovements,
+  ticketEvents,
   tickets,
   users,
+  workOrderEvents,
   workOrders,
 } from "@/db/schema";
+import { isUuid } from "@/lib/db-errors";
 import { deriveScheduleStatus } from "@/lib/pm";
 import { translatePhrase, type Locale } from "@/lib/i18n/messages";
 
@@ -25,7 +30,8 @@ export type ReportType =
   | "pm-compliance"
   | "calibrations"
   | "inventory"
-  | "billing";
+  | "billing"
+  | "technician-activity";
 
 export type ReportColumn = { label: string; width: string };
 
@@ -50,6 +56,7 @@ export async function buildReport(
   locale: Locale,
   fromDate?: string | null,
   toDate?: string | null,
+  technicianId?: string | null,
 ): Promise<ReportData | null> {
   const isAr = locale === "ar";
   const tr = (text: string) => translatePhrase(locale, text);
@@ -566,6 +573,311 @@ export async function buildReport(
         `${i.taxUsd} USD`,
         `${i.totalUsd} USD`,
       ]),
+    };
+  }
+
+  if (type === "technician-activity") {
+    const validTechId = technicianId && isUuid(technicianId) ? technicianId : null;
+    let techLabel = isAr ? "جميع الفنيين (الفريق بالكامل)" : "All Technicians (Team)";
+    if (validTechId) {
+      const [u] = await db
+        .select({ name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, validTechId))
+        .limit(1);
+      if (u) techLabel = `${u.name} (${u.email})`;
+    }
+
+    const [woRows, woEventRows, calRows, ticketEventRows, stockRows] =
+      await Promise.all([
+        db
+          .select({
+            number: workOrders.number,
+            type: workOrders.type,
+            priority: workOrders.priority,
+            status: workOrders.status,
+            openedAt: workOrders.openedAt,
+            closedAt: workOrders.closedAt,
+            faultReport: workOrders.faultReport,
+            client: clients.name,
+            manufacturer: deviceModels.manufacturer,
+            model: deviceModels.model,
+            serial: devices.serialNumber,
+            techName: users.name,
+          })
+          .from(workOrders)
+          .innerJoin(devices, eq(workOrders.deviceId, devices.id))
+          .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
+          .innerJoin(sites, eq(devices.siteId, sites.id))
+          .innerJoin(clients, eq(sites.clientId, clients.id))
+          .innerJoin(users, eq(workOrders.assignedTechnicianId, users.id))
+          .where(
+            and(
+              validTechId ? eq(workOrders.assignedTechnicianId, validTechId) : undefined,
+              hasRange ? gte(workOrders.openedAt, fromTs!) : undefined,
+              hasRange ? lte(workOrders.openedAt, toTs!) : undefined,
+            ),
+          )
+          .orderBy(desc(workOrders.openedAt))
+          .limit(200),
+        db
+          .select({
+            createdAt: workOrderEvents.createdAt,
+            eventType: workOrderEvents.eventType,
+            fromStatus: workOrderEvents.fromStatus,
+            toStatus: workOrderEvents.toStatus,
+            minutes: workOrderEvents.minutes,
+            note: workOrderEvents.note,
+            woNumber: workOrders.number,
+            client: clients.name,
+            manufacturer: deviceModels.manufacturer,
+            model: deviceModels.model,
+            actorName: users.name,
+          })
+          .from(workOrderEvents)
+          .innerJoin(workOrders, eq(workOrderEvents.workOrderId, workOrders.id))
+          .innerJoin(devices, eq(workOrders.deviceId, devices.id))
+          .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
+          .innerJoin(sites, eq(devices.siteId, sites.id))
+          .innerJoin(clients, eq(sites.clientId, clients.id))
+          .innerJoin(users, eq(workOrderEvents.actorUserId, users.id))
+          .where(
+            and(
+              validTechId ? eq(workOrderEvents.actorUserId, validTechId) : undefined,
+              hasRange ? gte(workOrderEvents.createdAt, fromTs!) : undefined,
+              hasRange ? lte(workOrderEvents.createdAt, toTs!) : undefined,
+            ),
+          )
+          .orderBy(desc(workOrderEvents.createdAt))
+          .limit(300),
+        db
+          .select({
+            performedAt: calibrationRecords.performedAt,
+            createdAt: calibrationRecords.createdAt,
+            result: calibrationRecords.result,
+            certNo: calibrationRecords.standardCertificateNumber,
+            client: clients.name,
+            manufacturer: deviceModels.manufacturer,
+            model: deviceModels.model,
+            serial: devices.serialNumber,
+            techName: users.name,
+          })
+          .from(calibrationRecords)
+          .innerJoin(devices, eq(calibrationRecords.deviceId, devices.id))
+          .innerJoin(deviceModels, eq(devices.modelId, deviceModels.id))
+          .innerJoin(sites, eq(devices.siteId, sites.id))
+          .innerJoin(clients, eq(sites.clientId, clients.id))
+          .innerJoin(users, eq(calibrationRecords.performedByUserId, users.id))
+          .where(
+            and(
+              validTechId ? eq(calibrationRecords.performedByUserId, validTechId) : undefined,
+              hasRange ? gte(calibrationRecords.performedAt, fromDate!) : undefined,
+              hasRange ? lte(calibrationRecords.performedAt, toDate!) : undefined,
+            ),
+          )
+          .orderBy(desc(calibrationRecords.performedAt))
+          .limit(200),
+        db
+          .select({
+            createdAt: ticketEvents.createdAt,
+            eventType: ticketEvents.eventType,
+            body: ticketEvents.body,
+            newStatus: ticketEvents.newStatus,
+            ticketNumber: tickets.number,
+            client: clients.name,
+            authorName: users.name,
+            authorRole: users.role,
+          })
+          .from(ticketEvents)
+          .innerJoin(tickets, eq(ticketEvents.ticketId, tickets.id))
+          .innerJoin(clients, eq(tickets.clientId, clients.id))
+          .innerJoin(users, eq(ticketEvents.authorUserId, users.id))
+          .where(
+            and(
+              validTechId
+                ? eq(ticketEvents.authorUserId, validTechId)
+                : inArray(users.role, ["technician", "service_manager", "admin"]),
+              hasRange ? gte(ticketEvents.createdAt, fromTs!) : undefined,
+              hasRange ? lte(ticketEvents.createdAt, toTs!) : undefined,
+            ),
+          )
+          .orderBy(desc(ticketEvents.createdAt))
+          .limit(200),
+        db
+          .select({
+            createdAt: stockMovements.createdAt,
+            type: stockMovements.type,
+            quantityDelta: stockMovements.quantityDelta,
+            note: stockMovements.note,
+            partName: parts.name,
+            partNumber: parts.partNumber,
+            locationName: stockLocations.name,
+            actorName: users.name,
+          })
+          .from(stockMovements)
+          .innerJoin(parts, eq(stockMovements.partId, parts.id))
+          .innerJoin(stockLocations, eq(stockMovements.locationId, stockLocations.id))
+          .innerJoin(users, eq(stockMovements.actorUserId, users.id))
+          .where(
+            and(
+              validTechId ? eq(stockMovements.actorUserId, validTechId) : undefined,
+              hasRange ? gte(stockMovements.createdAt, fromTs!) : undefined,
+              hasRange ? lte(stockMovements.createdAt, toTs!) : undefined,
+            ),
+          )
+          .orderBy(desc(stockMovements.createdAt))
+          .limit(200),
+      ]);
+
+    const completedWos = woRows.filter(
+      (w) =>
+        w.status === "resolved" ||
+        w.status === "closed" ||
+        w.status === "invoiced",
+    );
+    const completionPct =
+      woRows.length > 0
+        ? Math.round((completedWos.length / woRows.length) * 100)
+        : 0;
+    const mttrHoursList = completedWos
+      .filter((w) => w.closedAt)
+      .map(
+        (w) =>
+          Math.max(0, w.closedAt!.getTime() - w.openedAt.getTime()) /
+          (1000 * 60 * 60),
+      );
+    const mttrAvg =
+      mttrHoursList.length > 0
+        ? (
+            mttrHoursList.reduce((a, b) => a + b, 0) / mttrHoursList.length
+          ).toFixed(1)
+        : "—";
+    const totalMinutes = woEventRows.reduce((s, e) => s + (e.minutes ?? 0), 0);
+    const laborLabel = isAr
+      ? `${Math.floor(totalMinutes / 60)}س ${totalMinutes % 60}د`
+      : `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+    const calPass = calRows.filter((c) => c.result === "pass").length;
+
+    type UnifiedActivity = { sortKey: number; row: string[] };
+    const timeline: UnifiedActivity[] = [
+      ...woEventRows.map((e) => {
+        const dt = e.createdAt.toISOString().slice(0, 16).replace("T", " ");
+        const kindLabel =
+          e.eventType === "time_entry"
+            ? isAr
+              ? "تسجيل وقت"
+              : "Labor Logged"
+            : e.eventType === "status_change"
+              ? isAr
+                ? "تحديث أمر عمل"
+                : "WO Status"
+              : e.eventType === "part_added"
+                ? isAr
+                  ? "صرف قطعة"
+                  : "Part Used"
+                : e.eventType === "checklist"
+                  ? isAr
+                    ? "قائمة فحص PM"
+                    : "PM Checklist"
+                  : isAr
+                    ? "ملاحظة أمر عمل"
+                    : "WO Note";
+        const detail =
+          e.eventType === "time_entry"
+            ? `${e.minutes ?? 0} ${isAr ? "دقيقة" : "min"}${e.note ? ` — ${e.note}` : ""}`
+            : e.eventType === "status_change"
+              ? `${tr(e.fromStatus ?? "—")} → ${tr(e.toStatus ?? "—")}${e.note ? ` (${e.note})` : ""}`
+              : (e.note ?? kindLabel);
+        return {
+          sortKey: e.createdAt.getTime(),
+          row: [
+            dt,
+            e.actorName,
+            kindLabel,
+            e.woNumber,
+            `${e.client} — ${e.manufacturer} ${e.model}`,
+            detail.slice(0, 90),
+          ],
+        };
+      }),
+      ...calRows.map((c) => ({
+        sortKey: c.createdAt.getTime(),
+        row: [
+          c.performedAt,
+          c.techName,
+          isAr ? "معايرة جهاز" : "Calibration",
+          c.certNo,
+          `${c.client} — ${c.manufacturer} ${c.model} (${c.serial})`,
+          c.result === "pass" ? (isAr ? "ناجح" : "PASS") : isAr ? "فاشل" : "FAIL",
+        ],
+      })),
+      ...ticketEventRows.map((te) => ({
+        sortKey: te.createdAt.getTime(),
+        row: [
+          te.createdAt.toISOString().slice(0, 16).replace("T", " "),
+          te.authorName,
+          isAr ? "نشاط تذكرة" : "Ticket Action",
+          te.ticketNumber,
+          te.client,
+          (te.body ?? (te.newStatus ? tr(te.newStatus) : te.eventType)).slice(0, 90),
+        ],
+      })),
+      ...stockRows.map((sm) => ({
+        sortKey: sm.createdAt.getTime(),
+        row: [
+          sm.createdAt.toISOString().slice(0, 16).replace("T", " "),
+          sm.actorName,
+          isAr ? "حركة مخزون" : "Stock Movement",
+          sm.partNumber,
+          `${sm.partName} (${sm.locationName})`,
+          `${sm.quantityDelta > 0 ? `+${sm.quantityDelta}` : sm.quantityDelta} · ${tr(sm.type)}${sm.note ? ` — ${sm.note}` : ""}`.slice(0, 90),
+        ],
+      })),
+    ].sort((a, b) => b.sortKey - a.sortKey);
+
+    return {
+      type: "technician-activity",
+      supportsDateRange: true,
+      filename: hasRange
+        ? `technician-activity-${fromDate}-to-${toDate}`
+        : `technician-activity-${today}`,
+      title: isAr
+        ? "تقرير نشاط وأداء الفنيين"
+        : "Technician Performance & Activity Report",
+      subtitle: isAr
+        ? `${techLabel} · الفترة: ${rangeLabel}`
+        : `${techLabel} · Period: ${rangeLabel}`,
+      summary: [
+        {
+          label: isAr ? "أوامر العمل (مكتمل / مسند)" : "WOs (Done / Assigned)",
+          value: `${completedWos.length} / ${woRows.length} (${completionPct}%)`,
+        },
+        {
+          label: isAr ? "ساعات العمل المسجلة" : "Logged Labor",
+          value: laborLabel,
+        },
+        {
+          label: isAr ? "متوسط زمن الإصلاح (MTTR)" : "MTTR",
+          value: mttrAvg === "—" ? "—" : isAr ? `${mttrAvg} س` : `${mttrAvg}h`,
+        },
+        {
+          label: isAr ? "المعايرات (ناجح / الكل)" : "Calibrations (Pass/Total)",
+          value: `${calPass} / ${calRows.length}`,
+        },
+        {
+          label: isAr ? "أنشطة التذاكر والمخزون" : "Tickets / Stock Acts",
+          value: `${ticketEventRows.length} / ${stockRows.length}`,
+        },
+      ],
+      columns: [
+        { label: isAr ? "التاريخ والوقت" : "Date / Time", width: "14%" },
+        { label: isAr ? "الفني" : "Technician", width: "15%" },
+        { label: isAr ? "نوع النشاط" : "Activity", width: "13%" },
+        { label: isAr ? "المرجع" : "Ref #", width: "12%" },
+        { label: isAr ? "العميل / الجهاز" : "Client / Device", width: "22%" },
+        { label: isAr ? "التفاصيل والنتيجة" : "Details & Outcome", width: "24%" },
+      ],
+      rows: timeline.slice(0, 400).map((t) => t.row),
     };
   }
 
